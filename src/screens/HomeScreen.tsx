@@ -18,8 +18,17 @@ import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { cartApi, favoriteApi, listingApi, type CategoryItem, type ListingSummary } from '../services/api';
+import {
+  cartApi,
+  chatApi,
+  favoriteApi,
+  listingApi,
+  notificationApi,
+  type CategoryItem,
+  type ListingSummary,
+} from '../services/api';
 import { useAuthStore } from '../stores/authStore';
+import { useCompareStore } from '../stores/compareStore';
 import ListingCard from '../components/ListingCard';
 import ServerUrlModal from '../components/ServerUrlModal';
 import type { MainTabParamList, RootStackParamList } from '../navigation/types';
@@ -110,6 +119,24 @@ export default function HomeScreen() {
   });
   const cartCount = cartCountQuery.data ?? 0;
 
+  const notifUnreadQuery = useQuery({
+    queryKey: ['notifications-unread', user?.id ?? 'guest'],
+    enabled: isAuthenticated,
+    staleTime: 25_000,
+    queryFn: async () => Number((await notificationApi.getUnreadCount()).data?.unreadCount ?? 0),
+  });
+  const notifUnread = notifUnreadQuery.data ?? 0;
+
+  const chatUnreadQuery = useQuery({
+    queryKey: ['chat-unread', 'PERSONAL', user?.id ?? 'guest'],
+    enabled: isAuthenticated,
+    staleTime: 20_000,
+    queryFn: async () => Number((await chatApi.getUnreadCount('PERSONAL')).data ?? 0),
+  });
+  const chatUnread = chatUnreadQuery.data ?? 0;
+
+  const compareItems = useCompareStore((s) => s.items);
+
   const favIdsQuery = useQuery({
     queryKey: ['favorite-ids', user?.id ?? 'guest'],
     enabled: isAuthenticated,
@@ -148,6 +175,12 @@ export default function HomeScreen() {
 
   const categories = categoriesQuery.data ?? [];
   const listings = listingsQuery.data ?? [];
+  const gridListings = useMemo(() => {
+    if (listings.length % 2 === 1) {
+      return [...listings, { id: '__spacer__' } as ListingSummary];
+    }
+    return listings;
+  }, [listings]);
 
   const renderHeader = () => (
     <View style={styles.headerBlock}>
@@ -170,25 +203,46 @@ export default function HomeScreen() {
             onPress={() => setServerModalVisible(true)}
             accessibilityLabel="Cấu hình API"
           >
-            <Ionicons name="server-outline" size={18} color={colors.inkSoft} />
+            <Ionicons name="server-outline" size={17} color={colors.inkSoft} />
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.iconCircle}
             onPress={() =>
               isAuthenticated
-                ? navigation.navigate('Favorites')
+                ? navigation.navigate('Notifications')
                 : navigation.navigate('Auth', { initialMode: 'login' })
             }
-            accessibilityLabel="Yêu thích"
+            accessibilityLabel="Thông báo"
           >
-            <Ionicons name="heart-outline" size={18} color={colors.danger} />
+            <Ionicons name="notifications-outline" size={18} color={colors.ink} />
+            {notifUnread > 0 && (
+              <View style={styles.cartBadge}>
+                <Text style={styles.cartBadgeText}>{notifUnread > 99 ? '99+' : notifUnread}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.iconCircle}
+            onPress={() =>
+              isAuthenticated
+                ? navigation.navigate('ChatList')
+                : navigation.navigate('Auth', { initialMode: 'login' })
+            }
+            accessibilityLabel="Tin nhắn"
+          >
+            <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.ink} />
+            {chatUnread > 0 && (
+              <View style={styles.cartBadge}>
+                <Text style={styles.cartBadgeText}>{chatUnread > 99 ? '99+' : chatUnread}</Text>
+              </View>
+            )}
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.iconCircle}
             onPress={() => navigation.navigate('Cart')}
             accessibilityLabel="Giỏ hàng"
           >
-            <Ionicons name="cart-outline" size={19} color={colors.ink} />
+            <Ionicons name="cart-outline" size={18} color={colors.ink} />
             {cartCount > 0 && (
               <View style={styles.cartBadge}>
                 <Text style={styles.cartBadgeText}>{cartCount > 99 ? '99+' : cartCount}</Text>
@@ -249,6 +303,37 @@ export default function HomeScreen() {
           </View>
           <Text style={styles.builderCardTitle}>Tự Build PC</Text>
           <Text style={styles.builderCardDesc}>Kiểm tra 10 luật tương thích</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Secondary Quick Shortcuts: Post, Shops, Compare */}
+      <View style={styles.shortcutsRow}>
+        <TouchableOpacity
+          style={styles.shortcutPill}
+          onPress={() =>
+            isAuthenticated
+              ? navigation.navigate('CreateListing')
+              : navigation.navigate('Auth', { initialMode: 'login' })
+          }
+        >
+          <Ionicons name="add-circle-outline" size={15} color={colors.primary} />
+          <Text style={styles.shortcutText}>Đăng tin</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.shortcutPill}
+          onPress={() => navigation.navigate('Shops')}
+        >
+          <Ionicons name="storefront-outline" size={15} color={colors.lavenderText} />
+          <Text style={styles.shortcutText}>Cửa hàng</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.shortcutPill}
+          onPress={() => navigation.navigate('Compare')}
+        >
+          <Ionicons name="git-compare-outline" size={15} color={colors.cyan} />
+          <Text style={styles.shortcutText}>
+            So sánh{compareItems.length > 0 ? ` (${compareItems.length})` : ''}
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -327,11 +412,14 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <FlatList<ListingSummary>
-        data={listings}
+        data={gridListings}
         keyExtractor={(item) => item.id}
         numColumns={2}
         columnWrapperStyle={styles.gridRow}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          compareItems.length > 0 && { paddingBottom: 80 },
+        ]}
         ListHeaderComponent={renderHeader}
         refreshControl={
           <RefreshControl
@@ -342,14 +430,18 @@ export default function HomeScreen() {
             }}
           />
         }
-        renderItem={({ item }) => (
-          <ListingCard
-            item={item}
-            isFavorite={favoriteSet.has(item.id)}
-            onToggleFavorite={() => handleToggleFavorite(item.id)}
-            onPress={() => navigation.navigate('ListingDetail', { listingId: item.id })}
-          />
-        )}
+        renderItem={({ item }) =>
+          item.id === '__spacer__' ? (
+            <View style={{ flex: 1 }} />
+          ) : (
+            <ListingCard
+              item={item}
+              isFavorite={favoriteSet.has(item.id)}
+              onToggleFavorite={() => handleToggleFavorite(item.id)}
+              onPress={() => navigation.navigate('ListingDetail', { listingId: item.id })}
+            />
+          )
+        }
         ListEmptyComponent={
           listingsQuery.isPending ? (
             <View style={styles.centerBox}>
@@ -384,6 +476,18 @@ export default function HomeScreen() {
           )
         }
       />
+
+      {compareItems.length > 0 && (
+        <TouchableOpacity
+          style={styles.floatingCompare}
+          onPress={() => navigation.navigate('Compare')}
+        >
+          <Ionicons name="git-compare" size={16} color="#fff" />
+          <Text style={styles.floatingCompareText}>
+            Đang chọn {compareItems.length}/3 sản phẩm để so sánh · Xem ngay
+          </Text>
+        </TouchableOpacity>
+      )}
 
       <ServerUrlModal
         visible={serverModalVisible}
@@ -575,4 +679,34 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   configBtnText: { color: colors.lavenderText, fontSize: 13, fontWeight: '700' },
+  shortcutsRow: { flexDirection: 'row', gap: 8 },
+  shortcutPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingVertical: 9,
+  },
+  shortcutText: { fontSize: 12, fontWeight: '700', color: colors.ink },
+  floatingCompare: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    bottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: colors.primary,
+    borderRadius: radius.full,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
+    elevation: 4,
+  },
+  floatingCompareText: { color: '#fff', fontSize: 12, fontWeight: '700' },
 });

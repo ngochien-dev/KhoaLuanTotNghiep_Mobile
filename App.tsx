@@ -26,6 +26,16 @@ import AuthScreen from './src/screens/AuthScreen';
 import OrdersScreen from './src/screens/OrdersScreen';
 import FavoritesScreen from './src/screens/FavoritesScreen';
 import AddressesScreen from './src/screens/AddressesScreen';
+import CompareScreen from './src/screens/CompareScreen';
+import NotificationsScreen from './src/screens/NotificationsScreen';
+import ChatListScreen from './src/screens/ChatListScreen';
+import ChatRoomScreen from './src/screens/ChatRoomScreen';
+import CreateListingScreen from './src/screens/CreateListingScreen';
+import MyListingsScreen from './src/screens/MyListingsScreen';
+import ShopDetailScreen from './src/screens/ShopDetailScreen';
+import ShopsScreen from './src/screens/ShopsScreen';
+import UserProfileScreen from './src/screens/UserProfileScreen';
+import SellerCenterScreen from './src/screens/SellerCenterScreen';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -118,6 +128,16 @@ function AppContent() {
         <Stack.Screen name="Orders" component={OrdersScreen} />
         <Stack.Screen name="Favorites" component={FavoritesScreen} />
         <Stack.Screen name="Addresses" component={AddressesScreen} />
+        <Stack.Screen name="Compare" component={CompareScreen} />
+        <Stack.Screen name="Notifications" component={NotificationsScreen} />
+        <Stack.Screen name="ChatList" component={ChatListScreen} />
+        <Stack.Screen name="ChatRoom" component={ChatRoomScreen} />
+        <Stack.Screen name="CreateListing" component={CreateListingScreen} />
+        <Stack.Screen name="MyListings" component={MyListingsScreen} />
+        <Stack.Screen name="ShopDetail" component={ShopDetailScreen} />
+        <Stack.Screen name="Shops" component={ShopsScreen} />
+        <Stack.Screen name="UserProfile" component={UserProfileScreen} />
+        <Stack.Screen name="SellerCenter" component={SellerCenterScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

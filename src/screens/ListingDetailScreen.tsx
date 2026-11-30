@@ -4,9 +4,11 @@ import {
   Alert,
   Dimensions,
   Image,
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -15,8 +17,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { cartApi, favoriteApi, listingApi } from '../services/api';
+import { cartApi, favoriteApi, listingApi, offerApi } from '../services/api';
 import { useAuthStore } from '../stores/authStore';
+import { useCompareStore } from '../stores/compareStore';
 import { usePcBuilderStore } from '../stores/pcBuilderStore';
 import type { RootStackParamList } from '../navigation/types';
 import { colors, radius } from '../theme';
@@ -38,7 +41,11 @@ export default function ListingDetailScreen() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const user = useAuthStore((s) => s.user);
   const setPart = usePcBuilderStore((s) => s.setPart);
+  const compareItems = useCompareStore((s) => s.items);
+  const toggleCompare = useCompareStore((s) => s.addOrToggle);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
+  const [offerModalOpen, setOfferModalOpen] = useState(false);
+  const [offerPriceInput, setOfferPriceInput] = useState('');
 
   const detailQuery = useQuery({
     queryKey: ['listing-detail', listingId],
@@ -46,6 +53,23 @@ export default function ListingDetailScreen() {
       const res = await listingApi.getListing(listingId);
       return res.data;
     },
+  });
+
+  const currentOfferQuery = useQuery({
+    queryKey: ['listing-offer', listingId, user?.id ?? 'guest'],
+    enabled: isAuthenticated,
+    queryFn: async () => (await offerApi.getCurrent(listingId)).data ?? null,
+  });
+
+  const createOfferMutation = useMutation({
+    mutationFn: (price: number) => offerApi.create(listingId, price),
+    onSuccess: () => {
+      setOfferModalOpen(false);
+      setOfferPriceInput('');
+      void queryClient.invalidateQueries({ queryKey: ['listing-offer', listingId] });
+      Alert.alert('Đã gửi trả giá', 'Đề nghị giá của bạn đã được gửi vào khung Chat với người bán.');
+    },
+    onError: (err) => Alert.alert('Không thể trả giá', extractErrorMessage(err)),
   });
 
   const favIdsQuery = useQuery({
@@ -266,24 +290,97 @@ export default function ListingDetailScreen() {
             </View>
           </View>
 
-          {/* AI Quick Ask & PC Builder Shortcut */}
+          {/* AI Quick Ask, Compare & PC Builder Shortcut */}
           <View style={styles.quickToolsRow}>
             <TouchableOpacity style={styles.aiAskBtn} onPress={handleAskAiAboutItem}>
-              <Ionicons name="sparkles" size={15} color={colors.lavenderText} />
-              <Text style={styles.aiAskText}>Hỏi AI về món này</Text>
+              <Ionicons name="sparkles" size={14} color={colors.lavenderText} />
+              <Text style={styles.aiAskText}>Hỏi AI</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.builderAddBtn,
+                compareItems.some((c) => c.id === listing.id) && {
+                  borderColor: colors.primary,
+                  backgroundColor: colors.cyanBg,
+                },
+              ]}
+              onPress={() => {
+                const res = toggleCompare(listing);
+                if (!res.ok) {
+                  Alert.alert('So sánh sản phẩm', res.message);
+                } else if (res.action === 'added') {
+                  Alert.alert('Đã thêm vào So sánh', 'Bạn có muốn mở bảng so sánh ngay không?', [
+                    { text: 'Ở lại', style: 'cancel' },
+                    { text: 'Xem so sánh', onPress: () => navigation.navigate('Compare') },
+                  ]);
+                }
+              }}
+            >
+              <Ionicons name="git-compare-outline" size={14} color={colors.ink} />
+              <Text style={styles.builderAddText}>
+                {compareItems.some((c) => c.id === listing.id) ? 'Đang so sánh' : 'So sánh'}
+              </Text>
             </TouchableOpacity>
 
             {pcSlot && isAvailable && (
               <TouchableOpacity style={styles.builderAddBtn} onPress={handleAddToPcBuilder}>
-                <Ionicons name="hardware-chip-outline" size={15} color={colors.ink} />
-                <Text style={styles.builderAddText}>Thêm vào Build PC</Text>
+                <Ionicons name="hardware-chip-outline" size={14} color={colors.ink} />
+                <Text style={styles.builderAddText}>Build PC</Text>
               </TouchableOpacity>
             )}
           </View>
+
+          {/* Offer / Chat row for buyers */}
+          {!isOwner && isAvailable && (
+            <View style={styles.quickToolsRow}>
+              <TouchableOpacity
+                style={styles.offerBtn}
+                onPress={() => {
+                  if (!requireLogin()) return;
+                  setOfferPriceInput(String(Math.round(Number(listing.price || 0) * 0.9)));
+                  setOfferModalOpen(true);
+                }}
+              >
+                <Ionicons name="pricetag-outline" size={15} color={colors.warning} />
+                <Text style={styles.offerBtnText}>
+                  {currentOfferQuery.data?.status === 'PENDING'
+                    ? `Đã trả ${formatPrice(currentOfferQuery.data.price)}`
+                    : 'Trả giá'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.chatSellerBtn}
+                onPress={() => {
+                  if (!requireLogin()) return;
+                  navigation.navigate('ChatRoom', {
+                    listingId: listing.id,
+                    partnerName: sellerDisplayName,
+                  });
+                }}
+              >
+                <Ionicons name="chatbubble-ellipses-outline" size={15} color={colors.ink} />
+                <Text style={styles.builderAddText}>Chat người bán</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
 
-        {/* Seller Card */}
-        <View style={styles.card}>
+        {/* Seller / Shop Card — Clickable to ShopDetail or UserProfile */}
+        <TouchableOpacity
+          style={styles.card}
+          activeOpacity={0.8}
+          onPress={() => {
+            const targetId = isShop ? listing.shop?.id || listing.seller?.id : listing.seller?.id;
+            if (!targetId) return;
+            if (isShop) {
+              navigation.navigate('ShopDetail', { shopId: targetId });
+            } else {
+              navigation.navigate('UserProfile', { userId: targetId });
+            }
+          }}
+        >
           <View style={styles.sellerRow}>
             <View style={[styles.sellerAvatar, isShop && { backgroundColor: colors.lavenderBg }]}>
               <Ionicons
@@ -296,12 +393,16 @@ export default function ListingDetailScreen() {
               <Text style={styles.sellerName}>{sellerDisplayName}</Text>
               <Text style={styles.sellerSub}>
                 {isShop
-                  ? listing.shop?.contactPhone || 'Gian hàng đã xác minh'
-                  : listing.seller?.phone || 'Người bán cá nhân trên TechMarket'}
+                  ? listing.shop?.contactPhone || 'Xem gian hàng & sản phẩm khác'
+                  : listing.seller?.phone || 'Xem trang cá nhân người bán'}
               </Text>
             </View>
+            <View style={styles.viewShopPill}>
+              <Text style={styles.viewShopText}>{isShop ? 'Xem shop' : 'Xem trang'}</Text>
+              <Ionicons name="chevron-forward" size={14} color={colors.inkSoft} />
+            </View>
           </View>
-        </View>
+        </TouchableOpacity>
 
         {/* Specifications */}
         {specEntries.length > 0 && (
@@ -356,6 +457,55 @@ export default function ListingDetailScreen() {
           </TouchableOpacity>
         </View>
       )}
+
+      {/* Offer (Trả giá) Modal */}
+      <Modal
+        visible={offerModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setOfferModalOpen(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.offerModalCard}>
+            <Text style={styles.offerModalTitle}>Gửi đề nghị trả giá</Text>
+            <Text style={styles.offerModalSub}>
+              Giá niêm yết: {formatPrice(listing.price)}. Nhập mức giá bạn muốn đề nghị cho người bán:
+            </Text>
+            <TextInput
+              value={offerPriceInput}
+              onChangeText={(t) => setOfferPriceInput(t.replace(/[^\d]/g, ''))}
+              keyboardType="number-pad"
+              placeholder="Nhập giá đề nghị (VNĐ)"
+              placeholderTextColor={colors.mutedLight}
+              style={styles.offerInput}
+            />
+            <View style={styles.offerModalActions}>
+              <TouchableOpacity
+                style={styles.offerCancelBtn}
+                onPress={() => setOfferModalOpen(false)}
+              >
+                <Text style={styles.offerCancelText}>Hủy</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.offerOkBtn}
+                disabled={createOfferMutation.isPending}
+                onPress={() => {
+                  const num = Number(offerPriceInput);
+                  if (!num || num <= 0) {
+                    Alert.alert('Giá không hợp lệ', 'Vui lòng nhập số tiền lớn hơn 0.');
+                    return;
+                  }
+                  createOfferMutation.mutate(num);
+                }}
+              >
+                <Text style={styles.offerOkText}>
+                  {createOfferMutation.isPending ? 'Đang gửi...' : 'Gửi trả giá'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -521,4 +671,73 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
   backBtnLargeText: { color: '#fff', fontWeight: '700' },
+  offerBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: colors.warningBg,
+    borderWidth: 1,
+    borderColor: colors.warningBorder,
+    borderRadius: radius.md,
+    paddingVertical: 10,
+  },
+  offerBtnText: { fontSize: 12, fontWeight: '700', color: colors.warning },
+  chatSellerBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: radius.md,
+    paddingVertical: 10,
+  },
+  viewShopPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: radius.full,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  viewShopText: { fontSize: 11, fontWeight: '700', color: colors.inkSoft },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15,23,42,0.5)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  offerModalCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: 18,
+    gap: 12,
+  },
+  offerModalTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
+  offerModalSub: { fontSize: 13, color: colors.muted, lineHeight: 19 },
+  offerInput: {
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.ink,
+  },
+  offerModalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },
+  offerCancelBtn: { paddingHorizontal: 14, paddingVertical: 9 },
+  offerCancelText: { fontSize: 13, fontWeight: '600', color: colors.muted },
+  offerOkBtn: {
+    backgroundColor: colors.primary,
+    borderRadius: radius.md,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+  },
+  offerOkText: { color: '#fff', fontSize: 13, fontWeight: '700' },
 });

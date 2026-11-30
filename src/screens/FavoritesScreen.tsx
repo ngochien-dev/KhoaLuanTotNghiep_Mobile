@@ -40,6 +40,14 @@ export default function FavoritesScreen() {
     },
   });
 
+  const gridData = React.useMemo(() => {
+    const items = favQuery.data ?? [];
+    if (items.length % 2 === 1) {
+      return [...items, { id: '__spacer__' } as ListingSummary];
+    }
+    return items;
+  }, [favQuery.data]);
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.topBar}>
@@ -56,7 +64,7 @@ export default function FavoritesScreen() {
         </View>
       ) : (
         <FlatList<ListingSummary>
-          data={favQuery.data ?? []}
+          data={gridData}
           keyExtractor={(item) => item.id}
           numColumns={2}
           columnWrapperStyle={styles.gridRow}
@@ -73,14 +81,18 @@ export default function FavoritesScreen() {
               <Text style={styles.emptyText}>Chưa có tin đăng yêu thích nào.</Text>
             </View>
           }
-          renderItem={({ item }) => (
-            <ListingCard
-              item={item}
-              isFavorite
-              onToggleFavorite={() => removeMutation.mutate(item.id)}
-              onPress={() => navigation.navigate('ListingDetail', { listingId: item.id })}
-            />
-          )}
+          renderItem={({ item }) =>
+            item.id === '__spacer__' ? (
+              <View style={{ flex: 1 }} />
+            ) : (
+              <ListingCard
+                item={item}
+                isFavorite
+                onToggleFavorite={() => removeMutation.mutate(item.id)}
+                onPress={() => navigation.navigate('ListingDetail', { listingId: item.id })}
+              />
+            )
+          }
         />
       )}
     </SafeAreaView>
