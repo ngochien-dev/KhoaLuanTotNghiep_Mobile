@@ -1,0 +1,46 @@
+export const colors = {
+  ink: '#0f172a',
+  inkSoft: '#334155',
+  muted: '#64748b',
+  mutedLight: '#94a3b8',
+  bg: '#f8fafc',
+  surface: '#ffffff',
+  surfaceMuted: '#f1f5f9',
+  border: '#e2e8f0',
+  borderStrong: '#cbd5e1',
+  primary: '#0f172a',
+  primaryHover: '#1e293b',
+  lavenderBg: '#efeaf7',
+  lavenderBorder: '#ddd2ee',
+  lavenderText: '#3d2a63',
+  sageBg: '#e4f2dc',
+  sageText: '#1f3d17',
+  danger: '#dc2626',
+  dangerBg: '#fef2f2',
+  dangerBorder: '#fecaca',
+  warning: '#d97706',
+  warningBg: '#fffbeb',
+  warningBorder: '#fde68a',
+  success: '#16a34a',
+  successBg: '#f0fdf4',
+  successBorder: '#bbf7d0',
+  cyan: '#0284c7',
+  cyanBg: '#f0f9ff',
+};
+
+export const spacing = {
+  xs: 4,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 20,
+  xxl: 24,
+};
+
+export const radius = {
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 20,
+  full: 999,
+};
