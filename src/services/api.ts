@@ -285,6 +285,128 @@ export interface CommunityComment {
   createdAt: string;
 }
 
+export interface OfferData {
+  id: string;
+  price: number;
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED' | 'USED';
+  createdBy: 'BUYER' | 'SELLER';
+  expiresAt?: string | null;
+}
+
+export interface NotificationItem {
+  id: number;
+  title: string;
+  message: string;
+  type: string;
+  targetUrl?: string | null;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface ChatConversationDto {
+  id: string;
+  type: 'DIRECT' | 'LISTING';
+  identityScope?: 'PERSONAL' | 'SHOP';
+  unreadCount: number;
+  lastMessageAt?: string | null;
+  partner?: {
+    id: string;
+    fullName: string;
+    avatarUrl?: string | null;
+    role: string;
+    online?: boolean;
+    profileUrl?: string;
+  } | null;
+  listing?: {
+    id: string;
+    title: string;
+    price: number;
+    primaryImageUrl?: string | null;
+  } | null;
+  lastMessage?: {
+    id: string;
+    senderId: string;
+    preview: string;
+    type: string;
+    createdAt: string;
+  } | null;
+}
+
+export interface ChatMessageDto {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderName: string;
+  senderAvatarUrl?: string | null;
+  content?: string | null;
+  type: string;
+  offer?: OfferData & { listingId?: string };
+  createdAt: string;
+}
+
+export interface ShopData {
+  id: string;
+  shopName: string;
+  description?: string | null;
+  bio?: string | null;
+  avatarUrl?: string | null;
+  contactPhone?: string | null;
+  phone?: string | null;
+  provinceCode?: string | null;
+  districtCode?: string | null;
+  wardCode?: string | null;
+  addressDetail?: string | null;
+  status?: string;
+  ownerFullName?: string | null;
+  activeListingCount?: number;
+  averageRating?: number;
+  reviewCount?: number;
+  createdAt?: string;
+}
+
+export interface ReviewItem {
+  id: string;
+  rating: number;
+  comment?: string | null;
+  reviewerName?: string | null;
+  reviewerFullName?: string | null;
+  reviewerAvatarUrl?: string | null;
+  createdAt: string;
+}
+
+export interface SellerRatingDto {
+  averageRating?: number;
+  average?: number;
+  totalReviews?: number;
+  count?: number;
+}
+
+export interface SellerDashboardDto {
+  days: number;
+  completed?: { amount: number; count: number };
+  processing?: { amount: number; count: number };
+  rating?: { average: number; count: number };
+}
+
+export interface FullProfileDto {
+  id: string;
+  email: string;
+  fullName: string;
+  phone?: string | null;
+  gender?: string | null;
+  dateOfBirth?: string | null;
+  bio?: string | null;
+  avatarUrl?: string | null;
+  identityNumber?: string | null;
+  identityIssueDate?: string | null;
+  identityIssuePlace?: string | null;
+  role: 'USER' | 'SELLER' | 'ADMIN';
+  city?: string | null;
+  ward?: string | null;
+  address?: string | null;
+  createdAt?: string;
+}
+
 export const authApi = {
   login: (email: string, password: string) =>
     apiRequest<AuthResponse>({ url: '/auth/login', method: 'POST', data: { email, password } }),
@@ -296,9 +418,12 @@ export const authApi = {
     apiRequest<void>({ url: '/auth/forgot-password', method: 'POST', data: { email } }),
   resetPassword: (email: string, otpCode: string, newPassword: string) =>
     apiRequest<void>({ url: '/auth/reset-password', method: 'POST', data: { email, otpCode, newPassword } }),
-  getProfile: () => apiRequest<MobileUser>({ url: '/users/me' }),
+  getProfile: () => apiRequest<FullProfileDto>({ url: '/users/me' }),
+  getPublicProfile: (userId: string) => apiRequest<FullProfileDto>({ url: `/users/${userId}` }),
+  googleLogin: (idToken: string) =>
+    apiRequest<AuthResponse>({ url: '/auth/google', method: 'POST', data: { idToken } }),
   updateProfile: (payload: Record<string, unknown>) =>
-    apiRequest<MobileUser>({ url: '/users/me', method: 'PUT', data: payload }),
+    apiRequest<FullProfileDto>({ url: '/users/me', method: 'PUT', data: payload }),
   changePassword: (oldPassword: string, newPassword: string) =>
     apiRequest<void>({ url: '/users/me/password', method: 'PUT', data: { oldPassword, newPassword } }),
 };
@@ -307,7 +432,19 @@ export const listingApi = {
   getCategories: () => apiRequest<CategoryItem[]>({ url: '/categories' }),
   getListings: (params: Record<string, string | number | undefined>) =>
     apiRequest<PagedResponse<ListingSummary>>({ url: '/listings', params }),
+  getMyListings: (params: Record<string, string | number | undefined>, actorScope: 'PERSONAL' | 'SHOP') =>
+    apiRequest<PagedResponse<ListingSummary>>({ url: '/listings/mine', params, actorScope }),
   getListing: (id: string) => apiRequest<ListingSummary>({ url: `/listings/${id}` }),
+  createListing: (payload: Record<string, unknown>, actorScope: 'PERSONAL' | 'SHOP') =>
+    apiRequest<ListingSummary>({ url: '/listings', method: 'POST', data: payload, actorScope }),
+  hideListing: (id: string, actorScope: 'PERSONAL' | 'SHOP') =>
+    apiRequest<void>({ url: `/listings/${id}/hide`, method: 'POST', actorScope }),
+  restoreListing: (id: string, actorScope: 'PERSONAL' | 'SHOP') =>
+    apiRequest<void>({ url: `/listings/${id}/restore`, method: 'POST', actorScope }),
+  markSold: (id: string, actorScope: 'PERSONAL' | 'SHOP') =>
+    apiRequest<void>({ url: `/listings/${id}/sold`, method: 'POST', actorScope }),
+  archiveListing: (id: string, actorScope: 'PERSONAL' | 'SHOP') =>
+    apiRequest<void>({ url: `/listings/${id}`, method: 'DELETE', actorScope }),
 };
 
 export const aiApi = {
@@ -437,6 +574,25 @@ export const orderApi = {
       data: { status: 'CANCELLED', reason },
       actorScope: 'PERSONAL',
     }),
+  getSoldOrders: (scope: 'PERSONAL' | 'SHOP', status?: string) =>
+    apiRequest<PagedResponse<OrderItemData>>({
+      url: '/orders/sold',
+      params: { listingScope: scope, page: 0, size: 30, ...(status ? { status } : {}) },
+      actorScope: scope,
+    }),
+  getSellerDashboard: (scope: 'PERSONAL' | 'SHOP', days: 7 | 30 | 90 = 30) =>
+    apiRequest<SellerDashboardDto>({
+      url: '/orders/sold/dashboard',
+      params: { listingScope: scope, days },
+      actorScope: scope,
+    }),
+  updateOrderStatus: (orderId: number, status: string, scope: 'PERSONAL' | 'SHOP', reason?: string) =>
+    apiRequest<OrderItemData>({
+      url: `/orders/${orderId}/status`,
+      method: 'PATCH',
+      data: { status, ...(reason ? { reason } : {}) },
+      actorScope: scope,
+    }),
 };
 
 export const favoriteApi = {
@@ -509,4 +665,127 @@ export const communityApi = {
       },
       actorScope: 'PERSONAL',
     }),
+};
+
+export const offerApi = {
+  getCurrent: (listingId: string) =>
+    apiRequest<OfferData | null>({ url: '/offers/current', params: { listingId }, actorScope: 'PERSONAL' }),
+  create: (listingId: string, price: number) =>
+    apiRequest<OfferData>({ url: '/offers', method: 'POST', data: { listingId, price }, actorScope: 'PERSONAL' }),
+  accept: (offerId: string) =>
+    apiRequest<OfferData>({ url: `/offers/${offerId}/accept`, method: 'POST' }),
+  reject: (offerId: string) =>
+    apiRequest<OfferData>({ url: `/offers/${offerId}/reject`, method: 'POST' }),
+  counter: (offerId: string, price: number) =>
+    apiRequest<OfferData>({ url: `/offers/${offerId}/counter`, method: 'POST', data: { price } }),
+};
+
+export const notificationApi = {
+  getNotifications: (page = 0, size = 30) =>
+    apiRequest<PagedResponse<NotificationItem>>({ url: '/notifications', params: { page, size } }),
+  getUnreadCount: () => apiRequest<{ unreadCount: number }>({ url: '/notifications/unread-count' }),
+  markAsRead: (id: number) =>
+    apiRequest<void>({ url: `/notifications/${id}/read`, method: 'PATCH' }),
+  markAllAsRead: () => apiRequest<void>({ url: '/notifications/read-all', method: 'PATCH' }),
+};
+
+export const chatApi = {
+  getConversations: (actorScope: 'PERSONAL' | 'SHOP', keyword = '') =>
+    apiRequest<PagedResponse<ChatConversationDto>>({
+      url: '/chat/conversations',
+      params: { keyword: keyword || undefined, page: 0, size: 30 },
+      actorScope,
+    }),
+  createConversation: (
+    payload: { listingId?: string; partnerId?: string; partnerScope?: 'PERSONAL' | 'SHOP' },
+    actorScope: 'PERSONAL' | 'SHOP',
+  ) =>
+    apiRequest<ChatConversationDto>({
+      url: '/chat/conversations',
+      method: 'POST',
+      data: payload,
+      actorScope,
+    }),
+  getMessages: (conversationId: string, actorScope: 'PERSONAL' | 'SHOP') =>
+    apiRequest<PagedResponse<ChatMessageDto>>({
+      url: `/chat/conversations/${conversationId}/messages`,
+      params: { page: 0, size: 50 },
+      actorScope,
+    }),
+  sendMessage: (conversationId: string, content: string, actorScope: 'PERSONAL' | 'SHOP') =>
+    apiRequest<ChatMessageDto>({
+      url: `/chat/conversations/${conversationId}/messages`,
+      method: 'POST',
+      data: { content },
+      actorScope,
+    }),
+  markRead: (conversationId: string, actorScope: 'PERSONAL' | 'SHOP') =>
+    apiRequest<ChatConversationDto>({
+      url: `/chat/conversations/${conversationId}/read`,
+      method: 'PUT',
+      actorScope,
+    }),
+  getUnreadCount: (actorScope: 'PERSONAL' | 'SHOP') =>
+    apiRequest<number>({ url: '/chat/unread-count', actorScope }),
+};
+
+export const shopApi = {
+  getShops: (keyword = '', page = 0, size = 20) =>
+    apiRequest<PagedResponse<ShopData>>({
+      url: '/shops',
+      params: { page, size, ...(keyword.trim() ? { keyword: keyword.trim() } : {}) },
+    }),
+  getShop: (shopId: string) => apiRequest<ShopData>({ url: `/shops/${shopId}` }),
+  getMyShop: () => apiRequest<ShopData>({ url: '/shops/me' }),
+  updateMyShop: (payload: {
+    shopName: string;
+    description: string;
+    provinceCode: string;
+    districtCode?: string;
+    wardCode: string;
+    addressDetail: string;
+    contactPhone: string;
+  }) => {
+    const form = new FormData();
+    form.append('payload', {
+      string: JSON.stringify(payload),
+      type: 'application/json',
+    } as unknown as Blob);
+    return apiRequest<ShopData>({
+      url: '/shops/me',
+      method: 'PUT',
+      data: form,
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+};
+
+export const reviewApi = {
+  getSellerReviews: (sellerId: string, targetScope: 'PERSONAL' | 'SHOP') =>
+    apiRequest<PagedResponse<ReviewItem>>({
+      url: `/reviews/seller/${sellerId}`,
+      params: { page: 0, size: 20, targetScope },
+    }),
+  getSellerRating: (sellerId: string, targetScope: 'PERSONAL' | 'SHOP') =>
+    apiRequest<SellerRatingDto>({
+      url: `/reviews/seller/${sellerId}/rating`,
+      params: { targetScope },
+    }),
+};
+
+export const uploadApi = {
+  uploadImage: async (uri: string, folder = 'listings') => {
+    const filename = uri.split('/').pop() || `photo-${Date.now()}.jpg`;
+    const match = /\.(\w+)$/.exec(filename);
+    const mimeType = match ? `image/${match[1].toLowerCase() === 'jpg' ? 'jpeg' : match[1].toLowerCase()}` : 'image/jpeg';
+    const form = new FormData();
+    form.append('file', { uri, name: filename, type: mimeType } as unknown as Blob);
+    form.append('folder', folder);
+    return apiRequest<{ url: string; publicId?: string }>({
+      url: '/upload/image',
+      method: 'POST',
+      data: form,
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
 };
