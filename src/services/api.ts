@@ -321,8 +321,10 @@ export interface ShopData {
   status?: string;
   ownerFullName?: string | null;
   activeListingCount?: number;
+  totalProducts?: number;
   averageRating?: number;
   reviewCount?: number;
+  totalReviews?: number;
   createdAt?: string;
 }
 

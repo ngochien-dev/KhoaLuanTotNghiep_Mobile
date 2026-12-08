@@ -161,12 +161,9 @@ export default function ListingDetailScreen() {
 
   const handleAskAiAboutItem = () => {
     if (!listing) return;
-    navigation.navigate('MainTabs', {
-      screen: 'AiTab',
-      params: {
-        initialPrompt: `Đánh giá giúp mình sản phẩm "${listing.title}" giá ${formatPrice(listing.price)} này có đáng mua không?`,
-        viewedListingId: listing.id,
-      },
+    navigation.navigate('AiAssistant', {
+      initialPrompt: `Đánh giá giúp mình sản phẩm "${listing.title}" giá ${formatPrice(listing.price)} này có đáng mua không?`,
+      viewedListingId: listing.id,
     });
   };
 
