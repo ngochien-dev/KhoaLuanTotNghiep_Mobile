@@ -131,7 +131,7 @@ export default function HomeScreen() {
     queryKey: ['chat-unread', 'PERSONAL', user?.id ?? 'guest'],
     enabled: isAuthenticated,
     staleTime: 20_000,
-    queryFn: async () => Number((await chatApi.getUnreadCount('PERSONAL')).data ?? 0),
+    queryFn: async () => Number((await chatApi.getUnreadCount()).data ?? 0),
   });
   const chatUnread = chatUnreadQuery.data ?? 0;
 
@@ -302,7 +302,7 @@ export default function HomeScreen() {
             <Ionicons name="construct-outline" size={18} color="#fff" />
           </View>
           <Text style={styles.builderCardTitle}>Tự Build PC</Text>
-          <Text style={styles.builderCardDesc}>Kiểm tra 10 luật tương thích</Text>
+          <Text style={styles.builderCardDesc}>Lọc linh kiện tương thích tự động</Text>
         </TouchableOpacity>
       </View>
 

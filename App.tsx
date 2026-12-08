@@ -35,7 +35,6 @@ import MyListingsScreen from './src/screens/MyListingsScreen';
 import ShopDetailScreen from './src/screens/ShopDetailScreen';
 import ShopsScreen from './src/screens/ShopsScreen';
 import UserProfileScreen from './src/screens/UserProfileScreen';
-import SellerCenterScreen from './src/screens/SellerCenterScreen';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -137,7 +136,6 @@ function AppContent() {
         <Stack.Screen name="ShopDetail" component={ShopDetailScreen} />
         <Stack.Screen name="Shops" component={ShopsScreen} />
         <Stack.Screen name="UserProfile" component={UserProfileScreen} />
-        <Stack.Screen name="SellerCenter" component={SellerCenterScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

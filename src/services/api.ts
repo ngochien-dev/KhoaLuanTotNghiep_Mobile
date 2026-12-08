@@ -109,44 +109,6 @@ export interface AiConversationDetail {
   }>;
 }
 
-export interface PcBuilderCheckItem {
-  rule: string;
-  status: 'PASS' | 'FAIL' | 'WARN' | 'UNKNOWN';
-  message: string;
-  listingIds: string[];
-}
-
-export interface PcBuilderCheckResponse {
-  compatible: boolean;
-  total: number;
-  recommendedPsuWattage: number | null;
-  checks: PcBuilderCheckItem[];
-}
-
-export interface SavedPcPartDto {
-  id: string;
-  title: string;
-  price: number;
-  primaryImageUrl?: string | null;
-  categoryName?: string | null;
-  categorySlug: string;
-  itemCondition?: string | null;
-  city?: string | null;
-  sellerName?: string | null;
-  status: string;
-  available: boolean;
-}
-
-export interface SavedPcBuildDto {
-  id: string;
-  name: string;
-  budget: number | null;
-  totalPrice: number;
-  unavailableCount: number;
-  parts: Record<string, SavedPcPartDto>;
-  updatedAt: string;
-}
-
 export interface CartItemDto {
   id: string;
   listingId: string;
@@ -381,25 +343,13 @@ export interface SellerRatingDto {
   count?: number;
 }
 
-export interface SellerDashboardDto {
-  days: number;
-  completed?: { amount: number; count: number };
-  processing?: { amount: number; count: number };
-  rating?: { average: number; count: number };
-}
-
 export interface FullProfileDto {
   id: string;
   email: string;
   fullName: string;
   phone?: string | null;
-  gender?: string | null;
-  dateOfBirth?: string | null;
   bio?: string | null;
   avatarUrl?: string | null;
-  identityNumber?: string | null;
-  identityIssueDate?: string | null;
-  identityIssuePlace?: string | null;
   role: 'USER' | 'SELLER' | 'ADMIN';
   city?: string | null;
   ward?: string | null;
@@ -432,19 +382,19 @@ export const listingApi = {
   getCategories: () => apiRequest<CategoryItem[]>({ url: '/categories' }),
   getListings: (params: Record<string, string | number | undefined>) =>
     apiRequest<PagedResponse<ListingSummary>>({ url: '/listings', params }),
-  getMyListings: (params: Record<string, string | number | undefined>, actorScope: 'PERSONAL' | 'SHOP') =>
-    apiRequest<PagedResponse<ListingSummary>>({ url: '/listings/mine', params, actorScope }),
+  getMyListings: (params: Record<string, string | number | undefined>) =>
+    apiRequest<PagedResponse<ListingSummary>>({ url: '/listings/mine', params, actorScope: 'PERSONAL' }),
   getListing: (id: string) => apiRequest<ListingSummary>({ url: `/listings/${id}` }),
-  createListing: (payload: Record<string, unknown>, actorScope: 'PERSONAL' | 'SHOP') =>
-    apiRequest<ListingSummary>({ url: '/listings', method: 'POST', data: payload, actorScope }),
-  hideListing: (id: string, actorScope: 'PERSONAL' | 'SHOP') =>
-    apiRequest<void>({ url: `/listings/${id}/hide`, method: 'POST', actorScope }),
-  restoreListing: (id: string, actorScope: 'PERSONAL' | 'SHOP') =>
-    apiRequest<void>({ url: `/listings/${id}/restore`, method: 'POST', actorScope }),
-  markSold: (id: string, actorScope: 'PERSONAL' | 'SHOP') =>
-    apiRequest<void>({ url: `/listings/${id}/sold`, method: 'POST', actorScope }),
-  archiveListing: (id: string, actorScope: 'PERSONAL' | 'SHOP') =>
-    apiRequest<void>({ url: `/listings/${id}`, method: 'DELETE', actorScope }),
+  createListing: (payload: Record<string, unknown>) =>
+    apiRequest<ListingSummary>({ url: '/listings', method: 'POST', data: payload, actorScope: 'PERSONAL' }),
+  hideListing: (id: string) =>
+    apiRequest<void>({ url: `/listings/${id}/hide`, method: 'POST', actorScope: 'PERSONAL' }),
+  restoreListing: (id: string) =>
+    apiRequest<void>({ url: `/listings/${id}/restore`, method: 'POST', actorScope: 'PERSONAL' }),
+  markSold: (id: string) =>
+    apiRequest<void>({ url: `/listings/${id}/sold`, method: 'POST', actorScope: 'PERSONAL' }),
+  archiveListing: (id: string) =>
+    apiRequest<void>({ url: `/listings/${id}`, method: 'DELETE', actorScope: 'PERSONAL' }),
 };
 
 export const aiApi = {
@@ -463,29 +413,6 @@ export const aiApi = {
         uiContext: viewedListingId ? { listingId: viewedListingId } : undefined,
       },
     }),
-};
-
-export const pcBuilderApi = {
-  checkBuild: (listingIds: string[], budget?: number | null) =>
-    apiRequest<PcBuilderCheckResponse>({
-      url: '/ai/pc-builder/check',
-      method: 'POST',
-      data: { listingIds, budget: budget && budget > 0 ? budget : null },
-    }),
-  getSavedBuilds: () => apiRequest<SavedPcBuildDto[]>({ url: '/ai/pc-builder/builds' }),
-  createSavedBuild: (payload: { name: string; budget: number | null; slots: Record<string, string> }) =>
-    apiRequest<SavedPcBuildDto>({ url: '/ai/pc-builder/builds', method: 'POST', data: payload }),
-  updateSavedBuild: (
-    buildId: string,
-    payload: { name: string; budget: number | null; slots: Record<string, string> },
-  ) =>
-    apiRequest<SavedPcBuildDto>({
-      url: `/ai/pc-builder/builds/${encodeURIComponent(buildId)}`,
-      method: 'PUT',
-      data: payload,
-    }),
-  deleteSavedBuild: (buildId: string) =>
-    apiRequest<void>({ url: `/ai/pc-builder/builds/${encodeURIComponent(buildId)}`, method: 'DELETE' }),
 };
 
 export const cartApi = {
@@ -574,25 +501,6 @@ export const orderApi = {
       data: { status: 'CANCELLED', reason },
       actorScope: 'PERSONAL',
     }),
-  getSoldOrders: (scope: 'PERSONAL' | 'SHOP', status?: string) =>
-    apiRequest<PagedResponse<OrderItemData>>({
-      url: '/orders/sold',
-      params: { listingScope: scope, page: 0, size: 30, ...(status ? { status } : {}) },
-      actorScope: scope,
-    }),
-  getSellerDashboard: (scope: 'PERSONAL' | 'SHOP', days: 7 | 30 | 90 = 30) =>
-    apiRequest<SellerDashboardDto>({
-      url: '/orders/sold/dashboard',
-      params: { listingScope: scope, days },
-      actorScope: scope,
-    }),
-  updateOrderStatus: (orderId: number, status: string, scope: 'PERSONAL' | 'SHOP', reason?: string) =>
-    apiRequest<OrderItemData>({
-      url: `/orders/${orderId}/status`,
-      method: 'PATCH',
-      data: { status, ...(reason ? { reason } : {}) },
-      actorScope: scope,
-    }),
 };
 
 export const favoriteApi = {
@@ -680,53 +588,63 @@ export const offerApi = {
     apiRequest<OfferData>({ url: `/offers/${offerId}/counter`, method: 'POST', data: { price } }),
 };
 
+// Mobile luôn dùng hộp thư thông báo cá nhân (scope = PERSONAL)
 export const notificationApi = {
   getNotifications: (page = 0, size = 30) =>
-    apiRequest<PagedResponse<NotificationItem>>({ url: '/notifications', params: { page, size } }),
-  getUnreadCount: () => apiRequest<{ unreadCount: number }>({ url: '/notifications/unread-count' }),
+    apiRequest<PagedResponse<NotificationItem>>({
+      url: '/notifications',
+      params: { page, size, scope: 'PERSONAL' },
+    }),
+  getUnreadCount: () =>
+    apiRequest<{ unreadCount: number }>({
+      url: '/notifications/unread-count',
+      params: { scope: 'PERSONAL' },
+    }),
   markAsRead: (id: number) =>
     apiRequest<void>({ url: `/notifications/${id}/read`, method: 'PATCH' }),
-  markAllAsRead: () => apiRequest<void>({ url: '/notifications/read-all', method: 'PATCH' }),
+  markAllAsRead: () =>
+    apiRequest<void>({
+      url: '/notifications/read-all',
+      method: 'PATCH',
+      params: { scope: 'PERSONAL' },
+    }),
 };
 
 export const chatApi = {
-  getConversations: (actorScope: 'PERSONAL' | 'SHOP', keyword = '') =>
+  getConversations: (keyword = '') =>
     apiRequest<PagedResponse<ChatConversationDto>>({
       url: '/chat/conversations',
       params: { keyword: keyword || undefined, page: 0, size: 30 },
-      actorScope,
+      actorScope: 'PERSONAL',
     }),
-  createConversation: (
-    payload: { listingId?: string; partnerId?: string; partnerScope?: 'PERSONAL' | 'SHOP' },
-    actorScope: 'PERSONAL' | 'SHOP',
-  ) =>
+  createConversation: (payload: { listingId?: string; partnerId?: string; partnerScope?: 'PERSONAL' | 'SHOP' }) =>
     apiRequest<ChatConversationDto>({
       url: '/chat/conversations',
       method: 'POST',
       data: payload,
-      actorScope,
+      actorScope: 'PERSONAL',
     }),
-  getMessages: (conversationId: string, actorScope: 'PERSONAL' | 'SHOP') =>
+  getMessages: (conversationId: string) =>
     apiRequest<PagedResponse<ChatMessageDto>>({
       url: `/chat/conversations/${conversationId}/messages`,
       params: { page: 0, size: 50 },
-      actorScope,
+      actorScope: 'PERSONAL',
     }),
-  sendMessage: (conversationId: string, content: string, actorScope: 'PERSONAL' | 'SHOP') =>
+  sendMessage: (conversationId: string, content: string) =>
     apiRequest<ChatMessageDto>({
       url: `/chat/conversations/${conversationId}/messages`,
       method: 'POST',
       data: { content },
-      actorScope,
+      actorScope: 'PERSONAL',
     }),
-  markRead: (conversationId: string, actorScope: 'PERSONAL' | 'SHOP') =>
+  markRead: (conversationId: string) =>
     apiRequest<ChatConversationDto>({
       url: `/chat/conversations/${conversationId}/read`,
       method: 'PUT',
-      actorScope,
+      actorScope: 'PERSONAL',
     }),
-  getUnreadCount: (actorScope: 'PERSONAL' | 'SHOP') =>
-    apiRequest<number>({ url: '/chat/unread-count', actorScope }),
+  getUnreadCount: () =>
+    apiRequest<number>({ url: '/chat/unread-count', actorScope: 'PERSONAL' }),
 };
 
 export const shopApi = {
@@ -736,28 +654,6 @@ export const shopApi = {
       params: { page, size, ...(keyword.trim() ? { keyword: keyword.trim() } : {}) },
     }),
   getShop: (shopId: string) => apiRequest<ShopData>({ url: `/shops/${shopId}` }),
-  getMyShop: () => apiRequest<ShopData>({ url: '/shops/me' }),
-  updateMyShop: (payload: {
-    shopName: string;
-    description: string;
-    provinceCode: string;
-    districtCode?: string;
-    wardCode: string;
-    addressDetail: string;
-    contactPhone: string;
-  }) => {
-    const form = new FormData();
-    form.append('payload', {
-      string: JSON.stringify(payload),
-      type: 'application/json',
-    } as unknown as Blob);
-    return apiRequest<ShopData>({
-      url: '/shops/me',
-      method: 'PUT',
-      data: form,
-      headers: { 'Content-Type': 'multipart/form-data' },
-    });
-  },
 };
 
 export const reviewApi = {

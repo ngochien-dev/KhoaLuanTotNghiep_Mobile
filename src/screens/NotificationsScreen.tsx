@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -18,12 +19,16 @@ import type { RootStackParamList } from '../navigation/types';
 import { colors, radius } from '../theme';
 import { formatDateTime } from '../utils/format';
 
+type NotificationFilter = 'ALL' | 'UNREAD' | 'ORDER' | 'MESSAGE';
+
+// Trang Thông báo cá nhân trên Mobile có bộ lọc nhóm giống bản Web
 export default function NotificationsScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const queryClient = useQueryClient();
+  const [filter, setFilter] = useState<NotificationFilter>('ALL');
 
   const notifQuery = useQuery({
-    queryKey: ['notifications'],
+    queryKey: ['notifications', 'PERSONAL'],
     queryFn: async () => (await notificationApi.getNotifications(0, 40)).data?.content ?? [],
   });
 
@@ -43,6 +48,18 @@ export default function NotificationsScreen() {
     },
   });
 
+  const items = notifQuery.data ?? [];
+  const unreadCount = useMemo(() => items.filter((i) => !i.isRead).length, [items]);
+
+  const filteredItems = useMemo(() => {
+    return items.filter((item) => {
+      if (filter === 'UNREAD') return !item.isRead;
+      if (filter === 'ORDER') return item.type?.includes('ORDER');
+      if (filter === 'MESSAGE') return item.type?.includes('MESSAGE');
+      return true;
+    });
+  }, [items, filter]);
+
   const handlePress = (item: NotificationItem) => {
     if (!item.isRead) {
       markReadMutation.mutate(item.id);
@@ -50,6 +67,9 @@ export default function NotificationsScreen() {
     const url = item.targetUrl ?? '';
     if (url.includes('/orders') || url.includes('tab=orders')) {
       navigation.navigate('Orders');
+    } else if (url.includes('/community/thread/')) {
+      const postId = url.split('/community/thread/')[1]?.split('?')[0];
+      if (postId) navigation.navigate('CommunityThread', { postId });
     } else if (url.includes('/chat')) {
       navigation.navigate('ChatList');
     } else if (url.includes('/listings/')) {
@@ -58,6 +78,13 @@ export default function NotificationsScreen() {
     }
   };
 
+  const filters: Array<{ key: NotificationFilter; label: string }> = [
+    { key: 'ALL', label: `Tất cả (${items.length})` },
+    { key: 'UNREAD', label: `Chưa đọc${unreadCount > 0 ? ` (${unreadCount})` : ''}` },
+    { key: 'ORDER', label: 'Đơn hàng' },
+    { key: 'MESSAGE', label: 'Tin nhắn & Cộng đồng' },
+  ];
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.topBar}>
@@ -65,9 +92,31 @@ export default function NotificationsScreen() {
           <Ionicons name="arrow-back" size={20} color={colors.ink} />
         </TouchableOpacity>
         <Text style={styles.topTitle}>Thông báo</Text>
-        <TouchableOpacity onPress={() => markAllMutation.mutate()}>
-          <Text style={styles.readAllText}>Đọc tất cả</Text>
-        </TouchableOpacity>
+        {unreadCount > 0 ? (
+          <TouchableOpacity onPress={() => markAllMutation.mutate()}>
+            <Text style={styles.readAllText}>Đọc tất cả</Text>
+          </TouchableOpacity>
+        ) : (
+          <View style={{ width: 58 }} />
+        )}
+      </View>
+
+      {/* Dải lọc trạng thái & loại thông báo */}
+      <View style={styles.filterWrap}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+          {filters.map((f) => {
+            const active = filter === f.key;
+            return (
+              <TouchableOpacity
+                key={f.key}
+                style={[styles.filterPill, active && styles.filterPillActive]}
+                onPress={() => setFilter(f.key)}
+              >
+                <Text style={[styles.filterText, active && { color: '#fff' }]}>{f.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
       {notifQuery.isPending ? (
@@ -76,7 +125,7 @@ export default function NotificationsScreen() {
         </View>
       ) : (
         <FlatList<NotificationItem>
-          data={notifQuery.data ?? []}
+          data={filteredItems}
           keyExtractor={(item) => String(item.id)}
           contentContainerStyle={styles.list}
           refreshControl={
@@ -88,7 +137,11 @@ export default function NotificationsScreen() {
           ListEmptyComponent={
             <View style={styles.center}>
               <Ionicons name="notifications-off-outline" size={44} color={colors.mutedLight} />
-              <Text style={styles.emptyText}>Chưa có thông báo nào.</Text>
+              <Text style={styles.emptyText}>
+                {filter === 'UNREAD'
+                  ? 'Bạn đã đọc hết tất cả thông báo.'
+                  : 'Chưa có thông báo nào.'}
+              </Text>
             </View>
           }
           renderItem={({ item }) => (
@@ -149,6 +202,29 @@ const styles = StyleSheet.create({
   },
   topTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
   readAllText: { fontSize: 12, fontWeight: '700', color: colors.lavenderText },
+  filterWrap: {
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderColor: colors.border,
+  },
+  filterRow: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  filterPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  filterPillActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  filterText: { fontSize: 12, fontWeight: '700', color: colors.inkSoft },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 36, gap: 10 },
   emptyText: { fontSize: 14, color: colors.muted },
   list: { padding: 14, gap: 10 },
