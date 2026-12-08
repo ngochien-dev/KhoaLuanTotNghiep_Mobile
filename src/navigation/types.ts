@@ -2,7 +2,6 @@ import type { NavigatorScreenParams } from '@react-navigation/native';
 
 export type MainTabParamList = {
   HomeTab: undefined;
-  AiTab: { initialPrompt?: string; viewedListingId?: string } | undefined;
   PcBuilderTab: undefined;
   CommunityTab: undefined;
   AccountTab: undefined;
@@ -10,6 +9,7 @@ export type MainTabParamList = {
 
 export type RootStackParamList = {
   MainTabs: NavigatorScreenParams<MainTabParamList>;
+  AiAssistant: { initialPrompt?: string; viewedListingId?: string } | undefined;
   ListingDetail: { listingId: string };
   CommunityThread: { postId: string };
   Cart: undefined;

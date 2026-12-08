@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { NavigationContainer } from '@react-navigation/native';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { NavigationContainer, useNavigation } from '@react-navigation/native';
+import { createNativeStackNavigator, type NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -50,48 +50,60 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 
 function MainTabs() {
   const insets = useSafeAreaInsets();
+  const rootNav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const bottomPad = Math.max(8, insets.bottom);
+  const tabBarHeight = 58 + bottomPad;
 
   return (
-    <Tab.Navigator
-      screenOptions={({ route }) => ({
-        headerShown: false,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.muted,
-        tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.border,
-          height: 58 + bottomPad,
-          paddingBottom: bottomPad,
-          paddingTop: 6,
-        },
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '600',
-        },
-        tabBarIcon: ({ focused, color, size }) => {
-          let iconName: keyof typeof Ionicons.glyphMap = 'home-outline';
-          if (route.name === 'HomeTab') {
-            iconName = focused ? 'home' : 'home-outline';
-          } else if (route.name === 'AiTab') {
-            iconName = focused ? 'sparkles' : 'sparkles-outline';
-          } else if (route.name === 'PcBuilderTab') {
-            iconName = focused ? 'hardware-chip' : 'hardware-chip-outline';
-          } else if (route.name === 'CommunityTab') {
-            iconName = focused ? 'chatbubbles' : 'chatbubbles-outline';
-          } else if (route.name === 'AccountTab') {
-            iconName = focused ? 'person' : 'person-outline';
-          }
-          return <Ionicons name={iconName} size={size} color={color} />;
-        },
-      })}
-    >
-      <Tab.Screen name="HomeTab" component={HomeScreen} options={{ title: 'Trang chủ' }} />
-      <Tab.Screen name="AiTab" component={AiAssistantScreen} options={{ title: 'Trợ lý AI' }} />
-      <Tab.Screen name="PcBuilderTab" component={PcBuilderScreen} options={{ title: 'Build PC' }} />
-      <Tab.Screen name="CommunityTab" component={CommunityScreen} options={{ title: 'Cộng đồng' }} />
-      <Tab.Screen name="AccountTab" component={AccountScreen} options={{ title: 'Tài khoản' }} />
-    </Tab.Navigator>
+    <View style={{ flex: 1 }}>
+      <Tab.Navigator
+        screenOptions={({ route }) => ({
+          headerShown: false,
+          tabBarActiveTintColor: colors.primary,
+          tabBarInactiveTintColor: colors.muted,
+          tabBarStyle: {
+            backgroundColor: colors.surface,
+            borderTopColor: colors.border,
+            height: tabBarHeight,
+            paddingBottom: bottomPad,
+            paddingTop: 6,
+          },
+          tabBarLabelStyle: {
+            fontSize: 11,
+            fontWeight: '600',
+          },
+          tabBarIcon: ({ focused, color, size }) => {
+            let iconName: keyof typeof Ionicons.glyphMap = 'home-outline';
+            if (route.name === 'HomeTab') {
+              iconName = focused ? 'home' : 'home-outline';
+            } else if (route.name === 'PcBuilderTab') {
+              iconName = focused ? 'hardware-chip' : 'hardware-chip-outline';
+            } else if (route.name === 'CommunityTab') {
+              iconName = focused ? 'chatbubbles' : 'chatbubbles-outline';
+            } else if (route.name === 'AccountTab') {
+              iconName = focused ? 'person' : 'person-outline';
+            }
+            return <Ionicons name={iconName} size={size} color={color} />;
+          },
+        })}
+      >
+        <Tab.Screen name="HomeTab" component={HomeScreen} options={{ title: 'Trang chủ' }} />
+        <Tab.Screen name="PcBuilderTab" component={PcBuilderScreen} options={{ title: 'Build PC' }} />
+        <Tab.Screen name="CommunityTab" component={CommunityScreen} options={{ title: 'Cộng đồng' }} />
+        <Tab.Screen name="AccountTab" component={AccountScreen} options={{ title: 'Tài khoản' }} />
+      </Tab.Navigator>
+
+      {/* Nút nổi Trợ lý AI ở góc dưới phải (đồng bộ trải nghiệm với nút nổi Mortal trên Web) */}
+      <TouchableOpacity
+        activeOpacity={0.88}
+        accessibilityLabel="Mở Trợ lý AI"
+        onPress={() => rootNav.navigate('AiAssistant')}
+        style={[styles.floatingAiBtn, { bottom: tabBarHeight + 14 }]}
+      >
+        <Ionicons name="sparkles" size={18} color={colors.lavenderText} />
+        <Text style={styles.floatingAiText}>AI</Text>
+      </TouchableOpacity>
+    </View>
   );
 }
 
@@ -120,6 +132,11 @@ function AppContent() {
       <StatusBar style="dark" />
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         <Stack.Screen name="MainTabs" component={MainTabs} />
+        <Stack.Screen
+          name="AiAssistant"
+          component={AiAssistantScreen}
+          options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
+        />
         <Stack.Screen name="ListingDetail" component={ListingDetailScreen} />
         <Stack.Screen name="CommunityThread" component={CommunityThreadScreen} />
         <Stack.Screen name="Cart" component={CartScreen} />
@@ -150,3 +167,29 @@ export default function App() {
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  floatingAiBtn: {
+    position: 'absolute',
+    right: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 999,
+    backgroundColor: '#e2daf6',
+    borderWidth: 1,
+    borderColor: '#c4b7d7',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  floatingAiText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.lavenderText,
+  },
+});

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -17,7 +17,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   cartApi,
   chatApi,
@@ -66,9 +66,29 @@ function flattenCategories(tree: CategoryItem[]): CategoryItem[] {
   return result;
 }
 
+const PAGE_SIZE = 20;
+
+// Tính danh sách số trang hiển thị gọn (kèm dấu "..." nếu có nhiều trang)
+function getVisiblePages(currentPage: number, totalPages: number): Array<number | 'ellipsis'> {
+  if (totalPages <= 5) {
+    return Array.from({ length: totalPages }, (_, i) => i);
+  }
+  const pages: Array<number | 'ellipsis'> = [0];
+  const start = Math.max(1, currentPage - 1);
+  const end = Math.min(totalPages - 2, currentPage + 1);
+  if (start > 1) pages.push('ellipsis');
+  for (let i = start; i <= end; i += 1) {
+    pages.push(i);
+  }
+  if (end < totalPages - 2) pages.push('ellipsis');
+  pages.push(totalPages - 1);
+  return pages;
+}
+
 export default function HomeScreen() {
   const navigation = useNavigation<HomeNav>();
   const queryClient = useQueryClient();
+  const flatListRef = useRef<FlatList<ListingSummary>>(null);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const user = useAuthStore((s) => s.user);
 
@@ -77,7 +97,13 @@ export default function HomeScreen() {
   const [selectedCategory, setSelectedCategory] = useState<string>('');
   const [selectedCondition, setSelectedCondition] = useState<string>('');
   const [sortBy, setSortBy] = useState<string>('newest');
+  const [page, setPage] = useState<number>(0);
   const [serverModalVisible, setServerModalVisible] = useState(false);
+
+  // Quay về trang 1 khi người dùng đổi bộ lọc, từ khóa hoặc thứ tự sắp xếp
+  useEffect(() => {
+    setPage(0);
+  }, [keyword, selectedCategory, selectedCondition, sortBy]);
 
   const categoriesQuery = useQuery({
     queryKey: ['categories'],
@@ -89,7 +115,8 @@ export default function HomeScreen() {
   });
 
   const listingsQuery = useQuery({
-    queryKey: ['listings', keyword, selectedCategory, selectedCondition, sortBy],
+    queryKey: ['listings', keyword, selectedCategory, selectedCondition, sortBy, page],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       const sortMapping =
         sortBy === 'price_asc'
@@ -99,15 +126,20 @@ export default function HomeScreen() {
             : { sortBy: 'createdAt', sortDirection: 'DESC' };
 
       const params: Record<string, string | number | undefined> = {
-        page: 0,
-        size: 30,
+        page,
+        size: PAGE_SIZE,
         ...sortMapping,
       };
       if (keyword.trim()) params.search = keyword.trim();
       if (selectedCategory) params.categorySlug = selectedCategory;
       if (selectedCondition) params.conditions = selectedCondition;
       const res = await listingApi.getListings(params);
-      return res.data?.content ?? [];
+      const data = res.data;
+      return {
+        content: data?.content ?? [],
+        totalElements: Number(data?.totalElements ?? data?.content?.length ?? 0),
+        totalPages: Number(data?.totalPages ?? 0),
+      };
     },
   });
 
@@ -174,7 +206,17 @@ export default function HomeScreen() {
   };
 
   const categories = categoriesQuery.data ?? [];
-  const listings = listingsQuery.data ?? [];
+  const listings = listingsQuery.data?.content ?? [];
+  const totalElements = listingsQuery.data?.totalElements ?? listings.length;
+  const totalPages = listingsQuery.data?.totalPages ?? (listings.length > 0 ? 1 : 0);
+
+  // Chuyển trang danh sách sản phẩm và cuộn mượt lên đầu danh sách
+  const handleSelectPage = (nextPage: number) => {
+    if (nextPage < 0 || nextPage >= totalPages || nextPage === page) return;
+    setPage(nextPage);
+    flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+  };
+
   const gridListings = useMemo(() => {
     if (listings.length % 2 === 1) {
       return [...listings, { id: '__spacer__' } as ListingSummary];
@@ -284,7 +326,7 @@ export default function HomeScreen() {
         <TouchableOpacity
           style={styles.aiCard}
           activeOpacity={0.85}
-          onPress={() => navigation.navigate('AiTab')}
+          onPress={() => navigation.navigate('AiAssistant')}
         >
           <View style={styles.aiIconBox}>
             <Ionicons name="sparkles" size={18} color={colors.lavenderText} />
@@ -404,23 +446,98 @@ export default function HomeScreen() {
         <Text style={styles.sectionTitle}>
           {keyword ? `Kết quả cho "${keyword}"` : 'Sản phẩm đang bán'}
         </Text>
-        <Text style={styles.sectionCount}>{listings.length} tin</Text>
+        <Text style={styles.sectionCount}>
+          {totalPages > 1
+            ? `${totalElements} tin · Trang ${page + 1}/${totalPages}`
+            : `${totalElements} tin`}
+        </Text>
       </View>
     </View>
   );
 
+  // Thanh phân trang có đánh số (Trang 1, 2, 3...) ở cuối danh sách sản phẩm
+  const renderFooter = () => {
+    if (totalPages <= 1) return null;
+    const visiblePages = getVisiblePages(page, totalPages);
+    const rangeStart = page * PAGE_SIZE + 1;
+    const rangeEnd = Math.min((page + 1) * PAGE_SIZE, totalElements);
+
+    return (
+      <View style={styles.paginationCard}>
+        <View style={styles.paginationRow}>
+          <TouchableOpacity
+            style={[styles.pageNavBtn, page === 0 && styles.pageNavBtnDisabled]}
+            disabled={page === 0}
+            onPress={() => handleSelectPage(page - 1)}
+            accessibilityLabel="Trang trước"
+          >
+            <Ionicons
+              name="chevron-back"
+              size={16}
+              color={page === 0 ? colors.mutedLight : colors.ink}
+            />
+          </TouchableOpacity>
+
+          <View style={styles.pageNumbersRow}>
+            {visiblePages.map((p, idx) =>
+              p === 'ellipsis' ? (
+                <Text key={`ellipsis-${idx}`} style={styles.pageEllipsis}>
+                  …
+                </Text>
+              ) : (
+                <TouchableOpacity
+                  key={`page-${p}`}
+                  style={[styles.pageBtn, p === page && styles.pageBtnActive]}
+                  onPress={() => handleSelectPage(p)}
+                >
+                  <Text style={[styles.pageBtnText, p === page && styles.pageBtnTextActive]}>
+                    {p + 1}
+                  </Text>
+                </TouchableOpacity>
+              ),
+            )}
+          </View>
+
+          <TouchableOpacity
+            style={[styles.pageNavBtn, page >= totalPages - 1 && styles.pageNavBtnDisabled]}
+            disabled={page >= totalPages - 1}
+            onPress={() => handleSelectPage(page + 1)}
+            accessibilityLabel="Trang sau"
+          >
+            <Ionicons
+              name="chevron-forward"
+              size={16}
+              color={page >= totalPages - 1 ? colors.mutedLight : colors.ink}
+            />
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.paginationMetaRow}>
+          <Text style={styles.paginationMeta}>
+            Hiển thị {rangeStart}–{rangeEnd} trong {totalElements} sản phẩm
+          </Text>
+          {listingsQuery.isFetching && !listingsQuery.isPending ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : null}
+        </View>
+      </View>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <FlatList<ListingSummary>
+        ref={flatListRef}
         data={gridListings}
         keyExtractor={(item) => item.id}
         numColumns={2}
         columnWrapperStyle={styles.gridRow}
         contentContainerStyle={[
           styles.listContent,
-          compareItems.length > 0 && { paddingBottom: 80 },
+          compareItems.length > 0 && { paddingBottom: 132 },
         ]}
         ListHeaderComponent={renderHeader}
+        ListFooterComponent={renderFooter}
         refreshControl={
           <RefreshControl
             refreshing={listingsQuery.isRefetching}
@@ -499,7 +616,7 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  listContent: { paddingBottom: 28 },
+  listContent: { paddingBottom: 92 },
   headerBlock: { paddingHorizontal: 14, paddingTop: 10, gap: 12 },
   brandRow: {
     flexDirection: 'row',
@@ -696,8 +813,8 @@ const styles = StyleSheet.create({
   floatingCompare: {
     position: 'absolute',
     left: 14,
-    right: 14,
-    bottom: 12,
+    right: 102,
+    bottom: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -705,8 +822,86 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     borderRadius: radius.full,
     paddingVertical: 11,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     elevation: 4,
   },
   floatingCompareText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  paginationCard: {
+    marginHorizontal: 14,
+    marginTop: 8,
+    marginBottom: 4,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 8,
+  },
+  paginationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  pageNumbersRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    flex: 1,
+  },
+  pageNavBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pageNavBtnDisabled: {
+    opacity: 0.45,
+  },
+  pageBtn: {
+    minWidth: 34,
+    height: 34,
+    paddingHorizontal: 8,
+    borderRadius: radius.sm,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pageBtnActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  pageBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.inkSoft,
+  },
+  pageBtnTextActive: {
+    color: '#fff',
+  },
+  pageEllipsis: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.mutedLight,
+    paddingHorizontal: 2,
+  },
+  paginationMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  paginationMeta: {
+    fontSize: 11,
+    color: colors.muted,
+    textAlign: 'center',
+  },
 });

@@ -43,11 +43,8 @@ export default function CompareScreen() {
     const desc = items
       .map((item, idx) => `${idx + 1}. ${item.title} (${formatPrice(item.price)}, ${conditionLabel(item.itemCondition)})`)
       .join('; ');
-    navigation.navigate('MainTabs', {
-      screen: 'AiTab',
-      params: {
-        initialPrompt: `Hãy so sánh chi tiết và tư vấn giúp mình nên chọn sản phẩm nào trong các món sau: ${desc}`,
-      },
+    navigation.navigate('AiAssistant', {
+      initialPrompt: `Hãy so sánh chi tiết và tư vấn giúp mình nên chọn sản phẩm nào trong các món sau: ${desc}`,
     });
   };
 

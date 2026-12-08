@@ -15,26 +15,17 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import {
-  useNavigation,
-  useRoute,
-  type CompositeNavigationProp,
-  type RouteProp,
-} from '@react-navigation/native';
-import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { aiApi, cartApi, type BuildCard } from '../services/api';
 import { useAuthStore } from '../stores/authStore';
 import { usePcBuilderStore } from '../stores/pcBuilderStore';
-import type { MainTabParamList, RootStackParamList } from '../navigation/types';
+import type { RootStackParamList } from '../navigation/types';
 import { colors, radius } from '../theme';
 import { extractErrorMessage, formatPrice, resolvePcBuilderSlot } from '../utils/format';
 
-type AiNav = CompositeNavigationProp<
-  BottomTabNavigationProp<MainTabParamList, 'AiTab'>,
-  NativeStackNavigationProp<RootStackParamList>
->;
+type AiNav = NativeStackNavigationProp<RootStackParamList>;
 
 interface LocalMessage {
   id: string;
@@ -53,7 +44,7 @@ const STARTER_PROMPTS = [
 
 export default function AiAssistantScreen() {
   const navigation = useNavigation<AiNav>();
-  const route = useRoute<RouteProp<MainTabParamList, 'AiTab'>>();
+  const route = useRoute<RouteProp<RootStackParamList, 'AiAssistant'>>();
   const queryClient = useQueryClient();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const importFromAiItems = usePcBuilderStore((s) => s.importFromAiItems);
@@ -197,7 +188,7 @@ export default function AiAssistantScreen() {
   const handleCustomizeInBuilder = async (build: BuildCard) => {
     const imported = await importFromAiItems(build.items, build.budget);
     if (imported > 0) {
-      navigation.navigate('PcBuilderTab');
+      navigation.navigate('MainTabs', { screen: 'PcBuilderTab' });
     } else {
       Alert.alert('Thông báo', 'Các sản phẩm gợi ý không thuộc khe linh kiện PC Builder.');
     }
@@ -334,6 +325,13 @@ export default function AiAssistantScreen() {
               <Ionicons name="time-outline" size={19} color={colors.ink} />
             </TouchableOpacity>
           )}
+          <TouchableOpacity
+            style={styles.headerBtn}
+            accessibilityLabel="Đóng Trợ lý AI"
+            onPress={() => navigation.goBack()}
+          >
+            <Ionicons name="close" size={20} color={colors.ink} />
+          </TouchableOpacity>
         </View>
       </View>
 
