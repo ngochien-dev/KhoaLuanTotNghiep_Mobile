@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Modal,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -40,17 +41,42 @@ type HomeNav = CompositeNavigationProp<
   NativeStackNavigationProp<RootStackParamList>
 >;
 
+type SellerScopeFilter = '' | 'SHOP' | 'PERSONAL';
+
 const SORT_OPTIONS = [
   { key: 'newest', label: 'Mới nhất' },
-  { key: 'price_asc', label: 'Giá tăng' },
-  { key: 'price_desc', label: 'Giá giảm' },
+  { key: 'price_asc', label: 'Giá tăng dần' },
+  { key: 'price_desc', label: 'Giá giảm dần' },
 ];
 
-const CONDITION_FILTERS = [
-  { key: '', label: 'Tất cả' },
+const CONDITION_OPTIONS = [
   { key: 'NEW', label: 'Mới 100%' },
   { key: 'LIKE_NEW', label: 'Như mới' },
   { key: 'GOOD', label: 'Tốt' },
+  { key: 'FAIR', label: 'Khá' },
+];
+
+const SELLER_SCOPE_OPTIONS: Array<{ key: SellerScopeFilter; label: string; icon: keyof typeof Ionicons.glyphMap }> = [
+  { key: '', label: 'Tất cả', icon: 'apps-outline' },
+  { key: 'SHOP', label: 'Cửa hàng đã duyệt', icon: 'storefront-outline' },
+  { key: 'PERSONAL', label: 'Người bán cá nhân', icon: 'person-outline' },
+];
+
+const PRICE_PRESETS = [
+  { label: 'Dưới 2tr', min: '', max: '2000000' },
+  { label: '2 – 5tr', min: '2000000', max: '5000000' },
+  { label: '5 – 15tr', min: '5000000', max: '15000000' },
+  { label: '15 – 30tr', min: '15000000', max: '30000000' },
+  { label: 'Trên 30tr', min: '30000000', max: '' },
+];
+
+const POPULAR_CITIES = [
+  'Hồ Chí Minh',
+  'Hà Nội',
+  'Đà Nẵng',
+  'Cần Thơ',
+  'Hải Phòng',
+  'Bình Dương',
 ];
 
 const PAGE_SIZE = 20;
@@ -91,6 +117,18 @@ function getCategoryIcon(cat: CategoryItem): keyof typeof Ionicons.glyphMap {
   return 'pricetag-outline';
 }
 
+// Định dạng gọn mức giá cho chip lọc đang kích hoạt (VD: 5000000 -> "5tr")
+function formatShortVnd(raw: string): string {
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num <= 0) return '';
+  if (num >= 1_000_000) {
+    const tr = num / 1_000_000;
+    return `${Number.isInteger(tr) ? tr : tr.toFixed(1)}tr`;
+  }
+  if (num >= 1_000) return `${Math.round(num / 1_000)}k`;
+  return `${num}đ`;
+}
+
 // Tính danh sách số trang hiển thị gọn (kèm dấu "…" nếu có nhiều trang)
 function getVisiblePages(currentPage: number, totalPages: number): Array<number | 'ellipsis'> {
   if (totalPages <= 5) {
@@ -115,18 +153,35 @@ export default function HomeScreen() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const user = useAuthStore((s) => s.user);
 
+  // Bộ lọc đang áp dụng
   const [searchInput, setSearchInput] = useState('');
   const [keyword, setKeyword] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('');
-  const [selectedCondition, setSelectedCondition] = useState<string>('');
+  const [selectedConditions, setSelectedConditions] = useState<string[]>([]);
+  const [listingScope, setListingScope] = useState<SellerScopeFilter>('');
+  const [minPrice, setMinPrice] = useState<string>('');
+  const [maxPrice, setMaxPrice] = useState<string>('');
+  const [city, setCity] = useState<string>('');
   const [sortBy, setSortBy] = useState<string>('newest');
   const [page, setPage] = useState<number>(0);
+
+  // Modal bộ lọc đầy đủ (dùng state nháp để người dùng chọn nhiều tiêu chí rồi bấm Áp dụng 1 lần)
+  const [filterModalOpen, setFilterModalOpen] = useState(false);
+  const [draftConditions, setDraftConditions] = useState<string[]>([]);
+  const [draftScope, setDraftScope] = useState<SellerScopeFilter>('');
+  const [draftMinPrice, setDraftMinPrice] = useState<string>('');
+  const [draftMaxPrice, setDraftMaxPrice] = useState<string>('');
+  const [draftCity, setDraftCity] = useState<string>('');
+  const [draftSortBy, setDraftSortBy] = useState<string>('newest');
+
   const [serverModalVisible, setServerModalVisible] = useState(false);
+
+  const conditionsKey = selectedConditions.slice().sort().join(',');
 
   // Quay về trang 1 khi người dùng đổi bộ lọc, từ khóa hoặc thứ tự sắp xếp
   useEffect(() => {
     setPage(0);
-  }, [keyword, selectedCategory, selectedCondition, sortBy]);
+  }, [keyword, selectedCategory, conditionsKey, listingScope, minPrice, maxPrice, city, sortBy]);
 
   const categoriesQuery = useQuery({
     queryKey: ['categories'],
@@ -138,7 +193,18 @@ export default function HomeScreen() {
   });
 
   const listingsQuery = useQuery({
-    queryKey: ['listings', keyword, selectedCategory, selectedCondition, sortBy, page],
+    queryKey: [
+      'listings',
+      keyword,
+      selectedCategory,
+      conditionsKey,
+      listingScope,
+      minPrice,
+      maxPrice,
+      city,
+      sortBy,
+      page,
+    ],
     placeholderData: keepPreviousData,
     queryFn: async () => {
       const sortMapping =
@@ -155,7 +221,12 @@ export default function HomeScreen() {
       };
       if (keyword.trim()) params.search = keyword.trim();
       if (selectedCategory) params.categorySlug = selectedCategory;
-      if (selectedCondition) params.conditions = selectedCondition;
+      if (selectedConditions.length > 0) params.conditions = selectedConditions.join(',');
+      if (listingScope) params.listingScope = listingScope;
+      if (minPrice.trim() && Number(minPrice) > 0) params.minPrice = Number(minPrice);
+      if (maxPrice.trim() && Number(maxPrice) > 0) params.maxPrice = Number(maxPrice);
+      if (city.trim()) params.city = city.trim();
+
       const res = await listingApi.getListings(params);
       const data = res.data;
       return {
@@ -233,15 +304,72 @@ export default function HomeScreen() {
   const totalElements = listingsQuery.data?.totalElements ?? listings.length;
   const totalPages = listingsQuery.data?.totalPages ?? (listings.length > 0 ? 1 : 0);
 
-  const hasActiveFilters = Boolean(
-    keyword.trim() || selectedCategory || selectedCondition || sortBy !== 'newest',
+  // Đếm số tiêu chí lọc nâng cao đang bật để hiện badge trên nút Bộ lọc
+  const advancedFilterCount = useMemo(() => {
+    let count = 0;
+    if (selectedConditions.length > 0) count += 1;
+    if (listingScope) count += 1;
+    if (minPrice.trim() || maxPrice.trim()) count += 1;
+    if (city.trim()) count += 1;
+    return count;
+  }, [selectedConditions.length, listingScope, minPrice, maxPrice, city]);
+
+  const hasAnyFilter = Boolean(
+    keyword.trim() || selectedCategory || advancedFilterCount > 0 || sortBy !== 'newest',
   );
 
-  const handleClearFilters = () => {
+  const openFilterModal = () => {
+    setDraftConditions(selectedConditions);
+    setDraftScope(listingScope);
+    setDraftMinPrice(minPrice);
+    setDraftMaxPrice(maxPrice);
+    setDraftCity(city);
+    setDraftSortBy(sortBy);
+    setFilterModalOpen(true);
+  };
+
+  const toggleDraftCondition = (key: string) => {
+    setDraftConditions((prev) =>
+      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key],
+    );
+  };
+
+  const handleResetDraftFilters = () => {
+    setDraftConditions([]);
+    setDraftScope('');
+    setDraftMinPrice('');
+    setDraftMaxPrice('');
+    setDraftCity('');
+    setDraftSortBy('newest');
+  };
+
+  const handleApplyFilters = () => {
+    let cleanMin = draftMinPrice.replace(/\D/g, '');
+    let cleanMax = draftMaxPrice.replace(/\D/g, '');
+    if (cleanMin && cleanMax && Number(cleanMin) > Number(cleanMax)) {
+      const tmp = cleanMin;
+      cleanMin = cleanMax;
+      cleanMax = tmp;
+    }
+    setSelectedConditions(draftConditions);
+    setListingScope(draftScope);
+    setMinPrice(cleanMin);
+    setMaxPrice(cleanMax);
+    setCity(draftCity.trim());
+    setSortBy(draftSortBy);
+    setFilterModalOpen(false);
+    flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+  };
+
+  const handleClearAllFilters = () => {
     setSearchInput('');
     setKeyword('');
     setSelectedCategory('');
-    setSelectedCondition('');
+    setSelectedConditions([]);
+    setListingScope('');
+    setMinPrice('');
+    setMaxPrice('');
+    setCity('');
     setSortBy('newest');
     setPage(0);
   };
@@ -259,6 +387,14 @@ export default function HomeScreen() {
     }
     return listings;
   }, [listings]);
+
+  // Nhãn khoảng giá đang áp dụng (nếu có)
+  const priceTagLabel = useMemo(() => {
+    if (!minPrice && !maxPrice) return '';
+    if (minPrice && maxPrice) return `Giá ${formatShortVnd(minPrice)} – ${formatShortVnd(maxPrice)}`;
+    if (minPrice) return `Từ ${formatShortVnd(minPrice)}`;
+    return `Dưới ${formatShortVnd(maxPrice)}`;
+  }, [minPrice, maxPrice]);
 
   // Phần điều hướng nhanh, danh mục & bộ lọc đặt gọn trong đầu danh sách cuộn
   const renderListHeader = () => (
@@ -345,12 +481,33 @@ export default function HomeScreen() {
         })}
       </ScrollView>
 
-      {/* Thanh sắp xếp & lọc tình trạng gọn gàng */}
+      {/* Thanh sắp xếp nhanh + nút Bộ lọc chi tiết */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.filterRow}
       >
+        <TouchableOpacity
+          style={[styles.openFilterPill, advancedFilterCount > 0 && styles.openFilterPillActive]}
+          onPress={openFilterModal}
+        >
+          <Ionicons
+            name="options-outline"
+            size={14}
+            color={advancedFilterCount > 0 ? '#fff' : colors.ink}
+          />
+          <Text
+            style={[
+              styles.openFilterText,
+              advancedFilterCount > 0 && { color: '#fff' },
+            ]}
+          >
+            Bộ lọc{advancedFilterCount > 0 ? ` (${advancedFilterCount})` : ''}
+          </Text>
+        </TouchableOpacity>
+
+        <View style={styles.dividerVert} />
+
         {SORT_OPTIONS.map((opt) => {
           const active = sortBy === opt.key;
           return (
@@ -365,28 +522,67 @@ export default function HomeScreen() {
             </TouchableOpacity>
           );
         })}
-        <View style={styles.dividerVert} />
-        {CONDITION_FILTERS.map((opt) => {
-          const active = selectedCondition === opt.key;
-          return (
-            <TouchableOpacity
-              key={opt.key || 'all-cond'}
-              style={[styles.filterPill, active && styles.filterPillActive]}
-              onPress={() => setSelectedCondition(opt.key)}
-            >
-              <Text style={[styles.filterText, active && styles.filterTextActive]}>
-                {opt.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-        {hasActiveFilters ? (
-          <TouchableOpacity style={styles.clearFilterPill} onPress={handleClearFilters}>
-            <Ionicons name="refresh-outline" size={12} color={colors.danger} />
-            <Text style={styles.clearFilterText}>Xóa lọc</Text>
-          </TouchableOpacity>
-        ) : null}
       </ScrollView>
+
+      {/* Các thẻ tóm tắt bộ lọc đang bật — bấm dấu × để gỡ nhanh từng tiêu chí */}
+      {advancedFilterCount > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.activeTagsRow}
+        >
+          {listingScope ? (
+            <TouchableOpacity style={styles.activeTag} onPress={() => setListingScope('')}>
+              <Text style={styles.activeTagText}>
+                {listingScope === 'SHOP' ? 'Cửa hàng đã duyệt' : 'Cá nhân'}
+              </Text>
+              <Ionicons name="close" size={13} color={colors.lavenderText} />
+            </TouchableOpacity>
+          ) : null}
+
+          {priceTagLabel ? (
+            <TouchableOpacity
+              style={styles.activeTag}
+              onPress={() => {
+                setMinPrice('');
+                setMaxPrice('');
+              }}
+            >
+              <Text style={styles.activeTagText}>{priceTagLabel}</Text>
+              <Ionicons name="close" size={13} color={colors.lavenderText} />
+            </TouchableOpacity>
+          ) : null}
+
+          {city ? (
+            <TouchableOpacity style={styles.activeTag} onPress={() => setCity('')}>
+              <Text style={styles.activeTagText}>{city}</Text>
+              <Ionicons name="close" size={13} color={colors.lavenderText} />
+            </TouchableOpacity>
+          ) : null}
+
+          {selectedConditions.map((condKey) => {
+            const label =
+              CONDITION_OPTIONS.find((c) => c.key === condKey)?.label ?? condKey;
+            return (
+              <TouchableOpacity
+                key={condKey}
+                style={styles.activeTag}
+                onPress={() =>
+                  setSelectedConditions((prev) => prev.filter((item) => item !== condKey))
+                }
+              >
+                <Text style={styles.activeTagText}>{label}</Text>
+                <Ionicons name="close" size={13} color={colors.lavenderText} />
+              </TouchableOpacity>
+            );
+          })}
+
+          <TouchableOpacity style={styles.clearFilterPill} onPress={handleClearAllFilters}>
+            <Ionicons name="refresh-outline" size={12} color={colors.danger} />
+            <Text style={styles.clearFilterText}>Xóa hết</Text>
+          </TouchableOpacity>
+        </ScrollView>
+      ) : null}
 
       {/* Tiêu đề danh sách sản phẩm */}
       <View style={styles.sectionHeader}>
@@ -555,30 +751,52 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* Thanh tìm kiếm cố định */}
-        <View style={styles.searchBar}>
-          <Ionicons name="search" size={17} color={colors.muted} />
-          <TextInput
-            value={searchInput}
-            onChangeText={setSearchInput}
-            onSubmitEditing={() => setKeyword(searchInput)}
-            returnKeyType="search"
-            placeholder="Tìm RTX 4060, Ryzen 5, Laptop, Màn hình..."
-            placeholderTextColor={colors.mutedLight}
-            style={styles.searchInput}
-          />
-          {searchInput.length > 0 && (
-            <TouchableOpacity
-              onPress={() => {
-                setSearchInput('');
-                setKeyword('');
-              }}
-            >
-              <Ionicons name="close-circle" size={18} color={colors.mutedLight} />
+        {/* Thanh tìm kiếm cố định + nút mở nhanh Bộ lọc */}
+        <View style={styles.searchRow}>
+          <View style={styles.searchBar}>
+            <Ionicons name="search" size={17} color={colors.muted} />
+            <TextInput
+              value={searchInput}
+              onChangeText={setSearchInput}
+              onSubmitEditing={() => setKeyword(searchInput)}
+              returnKeyType="search"
+              placeholder="Tìm RTX 4060, Ryzen 5, Laptop..."
+              placeholderTextColor={colors.mutedLight}
+              style={styles.searchInput}
+            />
+            {searchInput.length > 0 && (
+              <TouchableOpacity
+                onPress={() => {
+                  setSearchInput('');
+                  setKeyword('');
+                }}
+              >
+                <Ionicons name="close-circle" size={18} color={colors.mutedLight} />
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity style={styles.searchBtn} onPress={() => setKeyword(searchInput)}>
+              <Text style={styles.searchBtnText}>Tìm</Text>
             </TouchableOpacity>
-          )}
-          <TouchableOpacity style={styles.searchBtn} onPress={() => setKeyword(searchInput)}>
-            <Text style={styles.searchBtnText}>Tìm</Text>
+          </View>
+
+          <TouchableOpacity
+            style={[
+              styles.headerFilterBtn,
+              advancedFilterCount > 0 && styles.headerFilterBtnActive,
+            ]}
+            onPress={openFilterModal}
+            accessibilityLabel="Mở bộ lọc sản phẩm"
+          >
+            <Ionicons
+              name="options-outline"
+              size={19}
+              color={advancedFilterCount > 0 ? '#fff' : colors.ink}
+            />
+            {advancedFilterCount > 0 ? (
+              <View style={styles.filterCountDot}>
+                <Text style={styles.filterCountDotText}>{advancedFilterCount}</Text>
+              </View>
+            ) : null}
           </TouchableOpacity>
         </View>
       </View>
@@ -646,10 +864,10 @@ export default function HomeScreen() {
           ) : (
             <View style={styles.centerBox}>
               <Ionicons name="search-outline" size={38} color={colors.mutedLight} />
-              <Text style={styles.emptyText}>Không tìm thấy sản phẩm phù hợp.</Text>
-              {hasActiveFilters ? (
-                <TouchableOpacity style={styles.retryBtn} onPress={handleClearFilters}>
-                  <Text style={styles.retryBtnText}>Xem lại tất cả sản phẩm</Text>
+              <Text style={styles.emptyText}>Không tìm thấy sản phẩm phù hợp với bộ lọc.</Text>
+              {hasAnyFilter ? (
+                <TouchableOpacity style={styles.retryBtn} onPress={handleClearAllFilters}>
+                  <Text style={styles.retryBtnText}>Xóa bộ lọc & xem tất cả</Text>
                 </TouchableOpacity>
               ) : null}
             </View>
@@ -668,6 +886,202 @@ export default function HomeScreen() {
           </Text>
         </TouchableOpacity>
       )}
+
+      {/* Modal Bộ lọc sản phẩm đầy đủ: Khoảng giá, Tình trạng, Người bán, Khu vực, Sắp xếp */}
+      <Modal
+        visible={filterModalOpen}
+        animationType="slide"
+        onRequestClose={() => setFilterModalOpen(false)}
+      >
+        <SafeAreaView style={styles.safe}>
+          <View style={styles.modalHeader}>
+            <TouchableOpacity
+              style={styles.modalCloseBtn}
+              onPress={() => setFilterModalOpen(false)}
+            >
+              <Ionicons name="close" size={20} color={colors.ink} />
+            </TouchableOpacity>
+            <Text style={styles.modalTitle}>Bộ lọc sản phẩm</Text>
+            <TouchableOpacity onPress={handleResetDraftFilters}>
+              <Text style={styles.modalResetText}>Đặt lại</Text>
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView
+            contentContainerStyle={styles.modalBody}
+            keyboardShouldPersistTaps="handled"
+          >
+            {/* 1. Sắp xếp */}
+            <View style={styles.filterSection}>
+              <Text style={styles.filterSectionTitle}>Sắp xếp theo</Text>
+              <View style={styles.wrapChips}>
+                {SORT_OPTIONS.map((opt) => {
+                  const active = draftSortBy === opt.key;
+                  return (
+                    <TouchableOpacity
+                      key={opt.key}
+                      style={[styles.modalChip, active && styles.modalChipActive]}
+                      onPress={() => setDraftSortBy(opt.key)}
+                    >
+                      <Text style={[styles.modalChipText, active && styles.modalChipTextActive]}>
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* 2. Loại người bán */}
+            <View style={styles.filterSection}>
+              <Text style={styles.filterSectionTitle}>Người bán</Text>
+              <View style={styles.wrapChips}>
+                {SELLER_SCOPE_OPTIONS.map((opt) => {
+                  const active = draftScope === opt.key;
+                  return (
+                    <TouchableOpacity
+                      key={opt.key || 'all-scope'}
+                      style={[styles.modalChip, active && styles.modalChipActive]}
+                      onPress={() => setDraftScope(opt.key)}
+                    >
+                      <Ionicons
+                        name={opt.icon}
+                        size={14}
+                        color={active ? '#fff' : colors.inkSoft}
+                      />
+                      <Text style={[styles.modalChipText, active && styles.modalChipTextActive]}>
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* 3. Tình trạng sản phẩm (chọn nhiều) */}
+            <View style={styles.filterSection}>
+              <Text style={styles.filterSectionTitle}>Tình trạng (có thể chọn nhiều)</Text>
+              <View style={styles.wrapChips}>
+                {CONDITION_OPTIONS.map((opt) => {
+                  const active = draftConditions.includes(opt.key);
+                  return (
+                    <TouchableOpacity
+                      key={opt.key}
+                      style={[styles.modalChip, active && styles.modalChipActive]}
+                      onPress={() => toggleDraftCondition(opt.key)}
+                    >
+                      {active ? (
+                        <Ionicons name="checkmark" size={14} color="#fff" />
+                      ) : null}
+                      <Text style={[styles.modalChipText, active && styles.modalChipTextActive]}>
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* 4. Khoảng giá */}
+            <View style={styles.filterSection}>
+              <Text style={styles.filterSectionTitle}>Khoảng giá (VNĐ)</Text>
+              <View style={styles.priceInputsRow}>
+                <TextInput
+                  value={draftMinPrice}
+                  onChangeText={(t) => setDraftMinPrice(t.replace(/\D/g, ''))}
+                  keyboardType="number-pad"
+                  placeholder="Giá từ (VD: 2000000)"
+                  placeholderTextColor={colors.mutedLight}
+                  style={styles.priceInput}
+                />
+                <Text style={styles.priceDash}>–</Text>
+                <TextInput
+                  value={draftMaxPrice}
+                  onChangeText={(t) => setDraftMaxPrice(t.replace(/\D/g, ''))}
+                  keyboardType="number-pad"
+                  placeholder="Giá đến (VD: 15000000)"
+                  placeholderTextColor={colors.mutedLight}
+                  style={styles.priceInput}
+                />
+              </View>
+              <View style={styles.wrapChips}>
+                {PRICE_PRESETS.map((preset) => {
+                  const active =
+                    draftMinPrice === preset.min && draftMaxPrice === preset.max;
+                  return (
+                    <TouchableOpacity
+                      key={preset.label}
+                      style={[styles.modalChip, active && styles.modalChipActive]}
+                      onPress={() => {
+                        if (active) {
+                          setDraftMinPrice('');
+                          setDraftMaxPrice('');
+                        } else {
+                          setDraftMinPrice(preset.min);
+                          setDraftMaxPrice(preset.max);
+                        }
+                      }}
+                    >
+                      <Text style={[styles.modalChipText, active && styles.modalChipTextActive]}>
+                        {preset.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* 5. Khu vực / Tỉnh thành */}
+            <View style={styles.filterSection}>
+              <Text style={styles.filterSectionTitle}>Khu vực / Tỉnh thành</Text>
+              <View style={styles.cityInputWrap}>
+                <Ionicons name="location-outline" size={16} color={colors.muted} />
+                <TextInput
+                  value={draftCity}
+                  onChangeText={setDraftCity}
+                  placeholder="Nhập tỉnh, thành phố..."
+                  placeholderTextColor={colors.mutedLight}
+                  style={styles.cityInput}
+                />
+                {draftCity.length > 0 ? (
+                  <TouchableOpacity onPress={() => setDraftCity('')}>
+                    <Ionicons name="close-circle" size={17} color={colors.mutedLight} />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+              <View style={styles.wrapChips}>
+                {POPULAR_CITIES.map((c) => {
+                  const active = draftCity.trim().toLowerCase() === c.toLowerCase();
+                  return (
+                    <TouchableOpacity
+                      key={c}
+                      style={[styles.modalChip, active && styles.modalChipActive]}
+                      onPress={() => setDraftCity(active ? '' : c)}
+                    >
+                      <Text style={[styles.modalChipText, active && styles.modalChipTextActive]}>
+                        {c}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          </ScrollView>
+
+          <View style={styles.modalFooter}>
+            <TouchableOpacity
+              style={styles.modalResetBtn}
+              onPress={handleResetDraftFilters}
+            >
+              <Text style={styles.modalResetBtnText}>Đặt lại</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.modalApplyBtn} onPress={handleApplyFilters}>
+              <Ionicons name="checkmark-circle-outline" size={17} color="#fff" />
+              <Text style={styles.modalApplyBtnText}>Áp dụng bộ lọc</Text>
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
+      </Modal>
 
       <ServerUrlModal
         visible={serverModalVisible}
@@ -741,7 +1155,13 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     fontWeight: '800',
   },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   searchBar: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.bg,
@@ -762,10 +1182,40 @@ const styles = StyleSheet.create({
   searchBtn: {
     backgroundColor: colors.primary,
     borderRadius: radius.full,
-    paddingHorizontal: 14,
+    paddingHorizontal: 13,
     paddingVertical: 7,
   },
   searchBtnText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  headerFilterBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: radius.full,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  headerFilterBtnActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  filterCountDot: {
+    position: 'absolute',
+    right: -3,
+    top: -3,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: colors.lavenderText,
+    borderWidth: 1.5,
+    borderColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+  },
+  filterCountDotText: { color: '#fff', fontSize: 10, fontWeight: '800' },
   listContent: { paddingBottom: 92 },
   listHeaderBlock: {
     paddingHorizontal: 14,
@@ -814,9 +1264,25 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 12, fontWeight: '600', color: colors.inkSoft },
   chipTextActive: { color: '#fff', fontWeight: '700' },
   filterRow: { gap: 6, alignItems: 'center' },
+  openFilterPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  openFilterPillActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  openFilterText: { fontSize: 11.5, fontWeight: '700', color: colors.ink },
   filterPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderRadius: radius.full,
     backgroundColor: colors.surfaceMuted,
   },
@@ -825,8 +1291,21 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.lavenderBorder,
   },
-  filterText: { fontSize: 11, fontWeight: '600', color: colors.muted },
+  filterText: { fontSize: 11.5, fontWeight: '600', color: colors.muted },
   filterTextActive: { color: colors.lavenderText, fontWeight: '700' },
+  activeTagsRow: { gap: 6, alignItems: 'center' },
+  activeTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.full,
+    backgroundColor: colors.lavenderBg,
+    borderWidth: 1,
+    borderColor: colors.lavenderBorder,
+  },
+  activeTagText: { fontSize: 11, fontWeight: '700', color: colors.lavenderText },
   clearFilterPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -989,4 +1468,111 @@ const styles = StyleSheet.create({
     color: colors.muted,
     textAlign: 'center',
   },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderColor: colors.border,
+  },
+  modalCloseBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.full,
+    backgroundColor: colors.surfaceMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
+  modalResetText: { fontSize: 13, fontWeight: '700', color: colors.danger },
+  modalBody: { padding: 14, gap: 14, paddingBottom: 28 },
+  filterSection: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 14,
+    gap: 10,
+  },
+  filterSectionTitle: { fontSize: 13.5, fontWeight: '800', color: colors.ink },
+  wrapChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  modalChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.full,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  modalChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  modalChipText: { fontSize: 12.5, fontWeight: '600', color: colors.inkSoft },
+  modalChipTextActive: { color: '#fff', fontWeight: '700' },
+  priceInputsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  priceInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: radius.md,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    fontSize: 13,
+    color: colors.ink,
+    backgroundColor: colors.bg,
+  },
+  priceDash: { fontSize: 15, fontWeight: '700', color: colors.muted },
+  cityInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: radius.md,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    backgroundColor: colors.bg,
+  },
+  cityInput: { flex: 1, fontSize: 13.5, color: colors.ink },
+  modalFooter: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderColor: colors.border,
+  },
+  modalResetBtn: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: radius.md,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalResetBtnText: { fontSize: 13.5, fontWeight: '700', color: colors.inkSoft },
+  modalApplyBtn: {
+    flex: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: colors.primary,
+    borderRadius: radius.md,
+    paddingVertical: 12,
+  },
+  modalApplyBtnText: { fontSize: 13.5, fontWeight: '700', color: '#fff' },
 });
