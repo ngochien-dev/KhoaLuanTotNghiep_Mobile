@@ -29,12 +29,6 @@ type AccountNav = CompositeNavigationProp<
   NativeStackNavigationProp<RootStackParamList>
 >;
 
-const GENDERS = [
-  { key: 'MALE', label: 'Nam' },
-  { key: 'FEMALE', label: 'Nữ' },
-  { key: 'OTHER', label: 'Khác' },
-];
-
 export default function AccountScreen() {
   const navigation = useNavigation<AccountNav>();
   const queryClient = useQueryClient();
@@ -42,7 +36,6 @@ export default function AccountScreen() {
   const user = useAuthStore((s) => s.user);
   const updateUser = useAuthStore((s) => s.updateUser);
   const logout = useAuthStore((s) => s.logout);
-  const hasShop = user?.role === 'SELLER';
 
   const [serverModalOpen, setServerModalOpen] = useState(false);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
@@ -51,13 +44,7 @@ export default function AccountScreen() {
 
   const [fullName, setFullName] = useState(user?.fullName ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
-  const [gender, setGender] = useState('MALE');
-  const [dateOfBirth, setDateOfBirth] = useState('');
   const [bio, setBio] = useState(user?.bio ?? '');
-  const [identityNumber, setIdentityNumber] = useState('');
-  const [identityIssueDate, setIdentityIssueDate] = useState('');
-  const [identityIssuePlace, setIdentityIssuePlace] = useState('');
-  const [showCccd, setShowCccd] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [oldPassword, setOldPassword] = useState('');
@@ -73,12 +60,7 @@ export default function AccountScreen() {
       if (d) {
         setFullName(d.fullName || '');
         setPhone(d.phone || '');
-        setGender(d.gender || 'MALE');
-        setDateOfBirth(d.dateOfBirth || '');
         setBio(d.bio || '');
-        setIdentityNumber(d.identityNumber || '');
-        setIdentityIssueDate(d.identityIssueDate || '');
-        setIdentityIssuePlace(d.identityIssuePlace || '');
       }
     } catch {
       setFullName(user?.fullName ?? '');
@@ -99,25 +81,17 @@ export default function AccountScreen() {
       const res = await authApi.updateProfile({
         fullName: fullName.trim(),
         phone: phone.trim(),
-        gender,
-        dateOfBirth: dateOfBirth.trim() || null,
         bio: bio.trim(),
-        identityNumber: identityNumber.trim() || null,
-        identityIssueDate: identityIssueDate.trim() || null,
-        identityIssuePlace: identityIssuePlace.trim() || null,
       });
       await updateUser(
         res.data ?? {
           fullName: fullName.trim(),
           phone: phone.trim(),
-          gender,
-          dateOfBirth: dateOfBirth.trim() || null,
           bio: bio.trim(),
         },
       );
       void queryClient.invalidateQueries({ queryKey: ['my-profile'] });
       setEditProfileOpen(false);
-      Alert.alert('Thành công', 'Đã cập nhật hồ sơ cá nhân.');
     } catch (err) {
       Alert.alert('Lỗi', extractErrorMessage(err));
     } finally {
@@ -178,9 +152,7 @@ export default function AccountScreen() {
               <Text style={styles.userEmail}>{user.email}</Text>
               <View style={styles.roleRow}>
                 <View style={styles.roleBadge}>
-                  <Text style={styles.roleBadgeText}>
-                    {hasShop ? 'Tài khoản có Cửa hàng' : 'Thành viên cá nhân'}
-                  </Text>
+                  <Text style={styles.roleBadgeText}>Thành viên TechMarket</Text>
                 </View>
                 {user.phone ? <Text style={styles.phoneText}>{user.phone}</Text> : null}
               </View>
@@ -216,31 +188,7 @@ export default function AccountScreen() {
           </View>
         )}
 
-        {/* Seller Center Section (for Seller accounts — NO Admin!) */}
-        {isAuthenticated && hasShop && user?.id && (
-          <View style={styles.shopCard}>
-            <View style={styles.shopCardHeader}>
-              <Ionicons name="storefront" size={18} color={colors.lavenderText} />
-              <Text style={styles.shopCardTitle}>Quản lý Cửa hàng của bạn</Text>
-            </View>
-            <View style={styles.shopCardBtns}>
-              <TouchableOpacity
-                style={styles.shopPrimaryBtn}
-                onPress={() => navigation.navigate('SellerCenter')}
-              >
-                <Text style={styles.shopPrimaryText}>Kênh Cửa hàng</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.shopOutlineBtn}
-                onPress={() => navigation.navigate('ShopDetail', { shopId: user.id })}
-              >
-                <Text style={styles.shopOutlineText}>Xem gian hàng</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
-        {/* Buying & Selling Menu */}
+        {/* Buying & Selling Menu — chỉ dành cho vai trò Người dùng cá nhân */}
         {isAuthenticated && (
           <View style={styles.menuCard}>
             <MenuRow
@@ -250,17 +198,17 @@ export default function AccountScreen() {
             />
             <MenuRow
               icon="albums-outline"
-              label="Tin đăng cá nhân của tôi"
-              onPress={() => navigation.navigate('MyListings', { scope: 'PERSONAL' })}
+              label="Tin đăng"
+              onPress={() => navigation.navigate('MyListings')}
             />
             <MenuRow
               icon="cart-outline"
-              label="Giỏ hàng của tôi"
+              label="Giỏ hàng"
               onPress={() => navigation.navigate('Cart')}
             />
             <MenuRow
               icon="receipt-outline"
-              label="Đơn mua của tôi"
+              label="Đơn mua"
               onPress={() => navigation.navigate('Orders')}
             />
             <MenuRow
@@ -285,7 +233,7 @@ export default function AccountScreen() {
             />
             <MenuRow
               icon="storefront-outline"
-              label="Khám phá các Cửa hàng"
+              label="Khám phá Cửa hàng"
               onPress={() => navigation.navigate('Shops')}
               last
             />
@@ -297,7 +245,7 @@ export default function AccountScreen() {
           <View style={styles.menuCard}>
             <MenuRow
               icon="person-outline"
-              label="Chỉnh sửa hồ sơ cá nhân & CCCD"
+              label="Chỉnh sửa hồ sơ cá nhân"
               onPress={() => void openEditProfile()}
             />
             <MenuRow
@@ -372,39 +320,12 @@ export default function AccountScreen() {
                 style={styles.input}
               />
 
-              <Text style={styles.fieldLabel}>Số điện thoại</Text>
+              <Text style={styles.fieldLabel}>Số điện thoại cá nhân</Text>
               <TextInput
                 value={phone}
                 onChangeText={setPhone}
                 keyboardType="phone-pad"
                 placeholder="09xxxxxxxx"
-                placeholderTextColor={colors.mutedLight}
-                style={styles.input}
-              />
-
-              <Text style={styles.fieldLabel}>Giới tính</Text>
-              <View style={styles.genderRow}>
-                {GENDERS.map((g) => {
-                  const active = gender === g.key;
-                  return (
-                    <TouchableOpacity
-                      key={g.key}
-                      style={[styles.genderBtn, active && styles.genderBtnActive]}
-                      onPress={() => setGender(g.key)}
-                    >
-                      <Text style={[styles.genderText, active && { color: '#fff' }]}>
-                        {g.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              <Text style={styles.fieldLabel}>Ngày sinh (YYYY-MM-DD)</Text>
-              <TextInput
-                value={dateOfBirth}
-                onChangeText={setDateOfBirth}
-                placeholder="2004-06-14"
                 placeholderTextColor={colors.mutedLight}
                 style={styles.input}
               />
@@ -418,52 +339,6 @@ export default function AccountScreen() {
                 multiline
                 style={[styles.input, { minHeight: 80, textAlignVertical: 'top' }]}
               />
-
-              {/* Collapsible CCCD section */}
-              <TouchableOpacity
-                style={styles.cccdToggle}
-                onPress={() => setShowCccd((v) => !v)}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Ionicons name="card-outline" size={17} color={colors.inkSoft} />
-                  <Text style={styles.cccdToggleText}>Thông tin định danh cá nhân (CCCD)</Text>
-                </View>
-                <Ionicons
-                  name={showCccd ? 'chevron-up' : 'chevron-down'}
-                  size={18}
-                  color={colors.muted}
-                />
-              </TouchableOpacity>
-
-              {showCccd && (
-                <View style={styles.cccdBox}>
-                  <Text style={styles.fieldLabel}>Số CCCD / CMND</Text>
-                  <TextInput
-                    value={identityNumber}
-                    onChangeText={setIdentityNumber}
-                    keyboardType="number-pad"
-                    placeholder="12 chữ số"
-                    placeholderTextColor={colors.mutedLight}
-                    style={styles.input}
-                  />
-                  <Text style={styles.fieldLabel}>Ngày cấp (YYYY-MM-DD)</Text>
-                  <TextInput
-                    value={identityIssueDate}
-                    onChangeText={setIdentityIssueDate}
-                    placeholder="2022-05-10"
-                    placeholderTextColor={colors.mutedLight}
-                    style={styles.input}
-                  />
-                  <Text style={styles.fieldLabel}>Nơi cấp</Text>
-                  <TextInput
-                    value={identityIssuePlace}
-                    onChangeText={setIdentityIssuePlace}
-                    placeholder="Cục Cảnh sát QLHC về TTXH"
-                    placeholderTextColor={colors.mutedLight}
-                    style={styles.input}
-                  />
-                </View>
-              )}
 
               <TouchableOpacity
                 style={styles.addrShortcutBtn}

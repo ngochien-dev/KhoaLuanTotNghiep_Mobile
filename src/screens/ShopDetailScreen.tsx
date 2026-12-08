@@ -112,7 +112,15 @@ export default function ShopDetailScreen() {
               </View>
               <View style={styles.statBox}>
                 <Text style={styles.statVal}>{rawListings.length}</Text>
-                <Text style={styles.statLabel}>Sản phẩm đang bán</Text>
+                <Text style={styles.statLabel}>Sản phẩm</Text>
+              </View>
+              <View style={styles.statBox}>
+                <Text style={styles.statVal}>
+                  {shop.createdAt
+                    ? new Date(shop.createdAt).toLocaleDateString('vi-VN')
+                    : 'Đang mở'}
+                </Text>
+                <Text style={styles.statLabel}>Hoạt động từ</Text>
               </View>
             </View>
 
@@ -141,26 +149,9 @@ export default function ShopDetailScreen() {
               <Text style={styles.bioText}>{shop.description || shop.bio}</Text>
             ) : null}
 
-            {/* Action buttons */}
-            <View style={styles.actionRow}>
-              {isOwnShop ? (
-                <>
-                  <TouchableOpacity
-                    style={styles.primaryBtn}
-                    onPress={() => navigation.navigate('CreateListing', { defaultScope: 'SHOP' })}
-                  >
-                    <Ionicons name="add" size={16} color="#fff" />
-                    <Text style={styles.primaryBtnText}>Đăng sản phẩm</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.lavenderBtn}
-                    onPress={() => navigation.navigate('SellerCenter')}
-                  >
-                    <Ionicons name="storefront-outline" size={15} color={colors.lavenderText} />
-                    <Text style={styles.lavenderBtnText}>Kênh Cửa hàng</Text>
-                  </TouchableOpacity>
-                </>
-              ) : (
+            {/* Action button — Mobile chỉ dành cho người mua tương tác với cửa hàng */}
+            {!isOwnShop && (
+              <View style={styles.actionRow}>
                 <TouchableOpacity
                   style={styles.primaryBtn}
                   onPress={() => {
@@ -178,29 +169,29 @@ export default function ShopDetailScreen() {
                   <Ionicons name="chatbubble-ellipses-outline" size={16} color="#fff" />
                   <Text style={styles.primaryBtnText}>Nhắn tin cho cửa hàng</Text>
                 </TouchableOpacity>
-              )}
-            </View>
+              </View>
+            )}
           </View>
-        </View>
 
-        {/* Tabs */}
-        <View style={styles.tabsRow}>
-          <TouchableOpacity
-            style={[styles.tabBtn, tab === 'listings' && styles.tabBtnActive]}
-            onPress={() => setTab('listings')}
-          >
-            <Text style={[styles.tabText, tab === 'listings' && styles.tabTextActive]}>
-              Sản phẩm ({rawListings.length})
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tabBtn, tab === 'reviews' && styles.tabBtnActive]}
-            onPress={() => setTab('reviews')}
-          >
-            <Text style={[styles.tabText, tab === 'reviews' && styles.tabTextActive]}>
-              Đánh giá ({totalReviews})
-            </Text>
-          </TouchableOpacity>
+          {/* 2 tab gắn liền ở đáy khung gian hàng (đồng nhất bản Web) */}
+          <View style={styles.tabsRow}>
+            <TouchableOpacity
+              style={[styles.tabBtn, tab === 'listings' && styles.tabBtnActive]}
+              onPress={() => setTab('listings')}
+            >
+              <Text style={[styles.tabText, tab === 'listings' && styles.tabTextActive]}>
+                Sản phẩm ({rawListings.length})
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.tabBtn, tab === 'reviews' && styles.tabBtnActive]}
+              onPress={() => setTab('reviews')}
+            >
+              <Text style={[styles.tabText, tab === 'reviews' && styles.tabTextActive]}>
+                Đánh giá ({totalReviews})
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
     );
@@ -353,28 +344,25 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
   },
   primaryBtnText: { color: '#fff', fontSize: 13, fontWeight: '700' },
-  lavenderBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: colors.lavenderBg,
-    borderWidth: 1,
-    borderColor: colors.lavenderBorder,
-    borderRadius: radius.md,
-    paddingVertical: 11,
-  },
-  lavenderBtnText: { color: colors.lavenderText, fontSize: 13, fontWeight: '700' },
   tabsRow: {
     flexDirection: 'row',
-    borderBottomWidth: 1,
+    borderTopWidth: 1,
     borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
   },
-  tabBtn: { flex: 1, paddingVertical: 10, alignItems: 'center' },
-  tabBtnActive: { borderBottomWidth: 2, borderColor: colors.primary },
-  tabText: { fontSize: 13, fontWeight: '600', color: colors.muted },
-  tabTextActive: { color: colors.ink, fontWeight: '800' },
+  tabBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    alignItems: 'center',
+    borderBottomWidth: 2,
+    borderColor: 'transparent',
+  },
+  tabBtnActive: {
+    backgroundColor: colors.surface,
+    borderColor: colors.primary,
+  },
+  tabText: { fontSize: 13, fontWeight: '700', color: colors.muted },
+  tabTextActive: { color: colors.ink },
   gridRow: { paddingHorizontal: 14, gap: 10, marginBottom: 10 },
   emptyText: { textAlign: 'center', color: colors.muted, paddingVertical: 28, fontSize: 13 },
   reviewCard: {

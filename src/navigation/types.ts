@@ -27,10 +27,9 @@ export type RootStackParamList = {
     listingId?: string;
     partnerName?: string;
   };
-  CreateListing: { defaultScope?: 'PERSONAL' | 'SHOP' } | undefined;
-  MyListings: { scope?: 'PERSONAL' | 'SHOP' } | undefined;
+  CreateListing: undefined;
+  MyListings: undefined;
   ShopDetail: { shopId: string };
   Shops: undefined;
   UserProfile: { userId: string };
-  SellerCenter: undefined;
 };

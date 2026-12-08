@@ -27,7 +27,6 @@ export default function ChatRoomScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'ChatRoom'>>();
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
-  const scope = useAuthStore((s) => s.scope);
 
   const [conversation, setConversation] = useState<ChatConversationDto | null>(null);
   const [conversationId, setConversationId] = useState<string | undefined>(
@@ -52,7 +51,7 @@ export default function ChatRoomScreen() {
               partnerId: route.params.partnerId,
               partnerScope: route.params.partnerScope ?? 'PERSONAL',
             };
-        const res = await chatApi.createConversation(payload, scope);
+        const res = await chatApi.createConversation(payload);
         if (!cancelled && res.data?.id) {
           setConversation(res.data);
           setConversationId(res.data.id);
@@ -69,32 +68,32 @@ export default function ChatRoomScreen() {
     return () => {
       cancelled = true;
     };
-  }, [conversationId, navigation, route.params.listingId, route.params.partnerId, route.params.partnerScope, scope]);
+  }, [conversationId, navigation, route.params.listingId, route.params.partnerId, route.params.partnerScope]);
 
   const messagesQuery = useQuery({
-    queryKey: ['chat-messages', conversationId ?? 'none', scope],
+    queryKey: ['chat-messages', conversationId ?? 'none'],
     enabled: Boolean(conversationId),
     refetchInterval: 4000,
     queryFn: async () => {
-      const res = await chatApi.getMessages(conversationId!, scope);
+      const res = await chatApi.getMessages(conversationId!);
       return [...(res.data?.content ?? [])].reverse();
     },
   });
 
   useEffect(() => {
     if (!conversationId) return;
-    void chatApi.markRead(conversationId, scope).then(() => {
+    void chatApi.markRead(conversationId).then(() => {
       void queryClient.invalidateQueries({ queryKey: ['chat-unread'] });
       void queryClient.invalidateQueries({ queryKey: ['chat-conversations'] });
     }).catch(() => undefined);
-  }, [conversationId, messagesQuery.data?.length, queryClient, scope]);
+  }, [conversationId, messagesQuery.data?.length, queryClient]);
 
   const handleSend = async () => {
     const text = input.trim();
     if (!text || !conversationId || sending) return;
     setSending(true);
     try {
-      await chatApi.sendMessage(conversationId, text, scope);
+      await chatApi.sendMessage(conversationId, text);
       setInput('');
       await messagesQuery.refetch();
       void queryClient.invalidateQueries({ queryKey: ['chat-conversations'] });
@@ -128,9 +127,7 @@ export default function ChatRoomScreen() {
           <Text style={styles.topTitle} numberOfLines={1}>
             {title}
           </Text>
-          <Text style={styles.topSub}>
-            Đang nhắn với tư cách: {scope === 'SHOP' ? 'Cửa hàng' : 'Cá nhân'}
-          </Text>
+          <Text style={styles.topSub}>Hộp thư cá nhân TechMarket</Text>
         </View>
       </View>
 

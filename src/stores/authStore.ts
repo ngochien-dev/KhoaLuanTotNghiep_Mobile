@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 
 export type UserRole = 'USER' | 'SELLER' | 'ADMIN';
-export type ActorScope = 'PERSONAL' | 'SHOP';
+export type ActorScope = 'PERSONAL';
 
 export interface MobileUser {
   id: string;
@@ -11,8 +11,6 @@ export interface MobileUser {
   avatarUrl?: string | null;
   phone?: string | null;
   role: UserRole;
-  gender?: string | null;
-  dateOfBirth?: string | null;
   bio?: string | null;
   address?: string | null;
   ward?: string | null;
@@ -72,7 +70,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             accessToken: parsed.accessToken,
             refreshToken: parsed.refreshToken ?? null,
             user: parsed.user,
-            scope: parsed.scope === 'SHOP' ? 'SHOP' : 'PERSONAL',
+            // Ứng dụng Mobile chỉ hoạt động ở chế độ Người dùng cá nhân (Quản trị & Cửa hàng dùng bản Web)
+            scope: 'PERSONAL',
           });
           return;
         }

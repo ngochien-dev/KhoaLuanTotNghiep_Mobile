@@ -14,35 +14,18 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useQuery } from '@tanstack/react-query';
 import { chatApi, type ChatConversationDto } from '../services/api';
-import { useAuthStore } from '../stores/authStore';
 import type { RootStackParamList } from '../navigation/types';
 import { colors, radius } from '../theme';
 import { formatDateTime } from '../utils/format';
 
+// Danh sách hội thoại tin nhắn cá nhân (Mobile chỉ hỗ trợ vai trò người dùng cá nhân)
 export default function ChatListScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const user = useAuthStore((s) => s.user);
-  const scope = useAuthStore((s) => s.scope);
-  const setScope = useAuthStore((s) => s.setScope);
-  const hasShop = user?.role === 'SELLER';
 
   const convQuery = useQuery({
-    queryKey: ['chat-conversations', scope],
+    queryKey: ['chat-conversations', 'PERSONAL'],
     refetchInterval: 8000,
-    queryFn: async () => (await chatApi.getConversations(scope)).data?.content ?? [],
-  });
-
-  const personalUnreadQuery = useQuery({
-    queryKey: ['chat-unread', 'PERSONAL'],
-    refetchInterval: 10000,
-    queryFn: async () => Number((await chatApi.getUnreadCount('PERSONAL')).data ?? 0),
-  });
-
-  const shopUnreadQuery = useQuery({
-    queryKey: ['chat-unread', 'SHOP'],
-    enabled: hasShop,
-    refetchInterval: 10000,
-    queryFn: async () => Number((await chatApi.getUnreadCount('SHOP')).data ?? 0),
+    queryFn: async () => (await chatApi.getConversations()).data?.content ?? [],
   });
 
   return (
@@ -54,54 +37,6 @@ export default function ChatListScreen() {
         <Text style={styles.topTitle}>Tin nhắn</Text>
         <View style={{ width: 36 }} />
       </View>
-
-      {/* Personal / Shop Inbox Switcher */}
-      {hasShop && (
-        <View style={styles.scopeTabs}>
-          <TouchableOpacity
-            style={[styles.scopeTab, scope === 'PERSONAL' && styles.scopeTabActive]}
-            onPress={() => void setScope('PERSONAL')}
-          >
-            <Ionicons
-              name="person-outline"
-              size={14}
-              color={scope === 'PERSONAL' ? '#fff' : colors.inkSoft}
-            />
-            <Text style={[styles.scopeTabText, scope === 'PERSONAL' && { color: '#fff' }]}>
-              Hộp thư Cá nhân
-            </Text>
-            {(personalUnreadQuery.data ?? 0) > 0 && (
-              <View style={styles.tabBadge}>
-                <Text style={styles.tabBadgeText}>{personalUnreadQuery.data}</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.scopeTab, scope === 'SHOP' && styles.scopeTabShopActive]}
-            onPress={() => void setScope('SHOP')}
-          >
-            <Ionicons
-              name="storefront-outline"
-              size={14}
-              color={scope === 'SHOP' ? colors.lavenderText : colors.inkSoft}
-            />
-            <Text
-              style={[
-                styles.scopeTabText,
-                scope === 'SHOP' && { color: colors.lavenderText },
-              ]}
-            >
-              Hộp thư Cửa hàng
-            </Text>
-            {(shopUnreadQuery.data ?? 0) > 0 && (
-              <View style={styles.tabBadge}>
-                <Text style={styles.tabBadgeText}>{shopUnreadQuery.data}</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        </View>
-      )}
 
       {convQuery.isPending ? (
         <View style={styles.center}>
@@ -122,7 +57,7 @@ export default function ChatListScreen() {
             <View style={styles.center}>
               <Ionicons name="chatbubble-ellipses-outline" size={44} color={colors.mutedLight} />
               <Text style={styles.emptyText}>
-                Chưa có cuộc trò chuyện nào trong hộp thư {scope === 'SHOP' ? 'Cửa hàng' : 'Cá nhân'}.
+                Chưa có cuộc trò chuyện nào trong hộp thư của bạn.
               </Text>
             </View>
           }

@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { listingApi, type ListingSummary } from '../services/api';
@@ -30,27 +30,27 @@ const STATUS_FILTERS = [
 
 export default function MyListingsScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const route = useRoute<RouteProp<RootStackParamList, 'MyListings'>>();
   const queryClient = useQueryClient();
-  const scope = route.params?.scope ?? 'PERSONAL';
   const [status, setStatus] = useState('');
 
   const listingsQuery = useQuery({
-    queryKey: ['my-listings', scope, status],
+    queryKey: ['my-listings', 'PERSONAL', status],
     queryFn: async () => {
-      const res = await listingApi.getMyListings(
-        { listingScope: scope, page: 0, size: 30, ...(status ? { status } : {}) },
-        scope,
-      );
+      const res = await listingApi.getMyListings({
+        listingScope: 'PERSONAL',
+        page: 0,
+        size: 30,
+        ...(status ? { status } : {}),
+      });
       return res.data?.content ?? [];
     },
   });
 
   const actionMutation = useMutation({
     mutationFn: async ({ id, action }: { id: string; action: 'hide' | 'restore' | 'sold' }) => {
-      if (action === 'hide') await listingApi.hideListing(id, scope);
-      else if (action === 'restore') await listingApi.restoreListing(id, scope);
-      else await listingApi.markSold(id, scope);
+      if (action === 'hide') await listingApi.hideListing(id);
+      else if (action === 'restore') await listingApi.restoreListing(id);
+      else await listingApi.markSold(id);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['my-listings'] });
@@ -65,12 +65,10 @@ export default function MyListingsScreen() {
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={20} color={colors.ink} />
         </TouchableOpacity>
-        <Text style={styles.topTitle}>
-          {scope === 'SHOP' ? 'Sản phẩm cửa hàng' : 'Tin đăng cá nhân'}
-        </Text>
+        <Text style={styles.topTitle}>Tin đăng</Text>
         <TouchableOpacity
           style={styles.addBtn}
-          onPress={() => navigation.navigate('CreateListing', { defaultScope: scope })}
+          onPress={() => navigation.navigate('CreateListing')}
         >
           <Ionicons name="add" size={20} color="#fff" />
         </TouchableOpacity>

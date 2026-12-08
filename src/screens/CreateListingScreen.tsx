@@ -13,11 +13,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { listingApi, uploadApi, type CategoryItem } from '../services/api';
-import { useAuthStore } from '../stores/authStore';
 import type { RootStackParamList } from '../navigation/types';
 import { colors, radius } from '../theme';
 import { extractErrorMessage } from '../utils/format';
@@ -43,14 +42,8 @@ function flattenLeaves(tree: CategoryItem[]): CategoryItem[] {
 
 export default function CreateListingScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const route = useRoute<RouteProp<RootStackParamList, 'CreateListing'>>();
   const queryClient = useQueryClient();
-  const user = useAuthStore((s) => s.user);
-  const hasShop = user?.role === 'SELLER';
 
-  const [listingScope, setListingScope] = useState<'PERSONAL' | 'SHOP'>(
-    route.params?.defaultScope === 'SHOP' && hasShop ? 'SHOP' : 'PERSONAL',
-  );
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [itemCondition, setItemCondition] = useState('LIKE_NEW');
   const [title, setTitle] = useState('');
@@ -124,24 +117,21 @@ export default function CreateListingScreen() {
 
     setSubmitting(true);
     try {
-      const res = await listingApi.createListing(
-        {
-          categoryId,
-          title: title.trim(),
-          description: description.trim(),
-          price: numericPrice,
-          itemCondition,
-          quantity: Math.max(1, Number(quantity.replace(/[^\d]/g, '')) || 1),
-          listingScope,
-          images: images.map((img, idx) => ({
-            url: img.url,
-            publicId: img.publicId,
-            isPrimary: idx === 0,
-            sortOrder: idx,
-          })),
-        },
-        listingScope,
-      );
+      const res = await listingApi.createListing({
+        categoryId,
+        title: title.trim(),
+        description: description.trim(),
+        price: numericPrice,
+        itemCondition,
+        quantity: Math.max(1, Number(quantity.replace(/[^\d]/g, '')) || 1),
+        listingScope: 'PERSONAL',
+        images: images.map((img, idx) => ({
+          url: img.url,
+          publicId: img.publicId,
+          isPrimary: idx === 0,
+          sortOrder: idx,
+        })),
+      });
       void queryClient.invalidateQueries({ queryKey: ['listings'] });
       void queryClient.invalidateQueries({ queryKey: ['my-listings'] });
       Alert.alert('Đăng tin thành công!', 'Tin đăng của bạn đã được gửi lên hệ thống TechMarket.', [
@@ -174,46 +164,6 @@ export default function CreateListingScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        {/* Identity Scope Selector */}
-        {hasShop && (
-          <View style={styles.card}>
-            <Text style={styles.label}>Đăng tin với tư cách</Text>
-            <View style={styles.toggleRow}>
-              <TouchableOpacity
-                style={[styles.toggleBtn, listingScope === 'PERSONAL' && styles.toggleActive]}
-                onPress={() => setListingScope('PERSONAL')}
-              >
-                <Ionicons
-                  name="person-outline"
-                  size={15}
-                  color={listingScope === 'PERSONAL' ? '#fff' : colors.inkSoft}
-                />
-                <Text style={[styles.toggleText, listingScope === 'PERSONAL' && { color: '#fff' }]}>
-                  Cá nhân
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.toggleBtn, listingScope === 'SHOP' && styles.toggleShopActive]}
-                onPress={() => setListingScope('SHOP')}
-              >
-                <Ionicons
-                  name="storefront-outline"
-                  size={15}
-                  color={listingScope === 'SHOP' ? colors.lavenderText : colors.inkSoft}
-                />
-                <Text
-                  style={[
-                    styles.toggleText,
-                    listingScope === 'SHOP' && { color: colors.lavenderText },
-                  ]}
-                >
-                  Cửa hàng
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
         {/* Photos */}
         <View style={styles.card}>
           <Text style={styles.label}>Hình ảnh sản phẩm ({images.length}/6)</Text>

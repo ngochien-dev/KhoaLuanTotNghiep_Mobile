@@ -146,6 +146,9 @@ export default function ListingDetailScreen() {
       itemCondition: listing.itemCondition,
       city: listing.city,
       sellerName: listing.shop?.shopName ?? listing.seller?.fullName ?? listing.sellerName,
+      specifications: listing.specifications,
+      quantity: listing.quantity,
+      buildQuantity: 1,
     });
     Alert.alert('Đã thêm vào Tự Build PC', 'Bạn có muốn mở trang Tự Build PC ngay không?', [
       { text: 'Để sau', style: 'cancel' },
