@@ -74,7 +74,7 @@ export default function ShopDetailScreen() {
   const phone = shop?.contactPhone || shop?.phone;
 
   const renderHeader = () => {
-    if (!shop) return null;
+    if (!shop) return undefined;
     return (
       <View style={styles.headerWrap}>
         {/* Clean card with top lavender accent strip */}
@@ -221,7 +221,7 @@ export default function ShopDetailScreen() {
           numColumns={2}
           columnWrapperStyle={styles.gridRow}
           contentContainerStyle={styles.listContent}
-          ListHeaderComponent={renderHeader}
+          ListHeaderComponent={renderHeader()}
           ListEmptyComponent={
             <Text style={styles.emptyText}>Cửa hàng hiện chưa có sản phẩm nào đang bán.</Text>
           }
@@ -242,7 +242,7 @@ export default function ShopDetailScreen() {
           data={reviewsQuery.data ?? []}
           keyExtractor={(r) => r.id}
           contentContainerStyle={styles.listContent}
-          ListHeaderComponent={renderHeader}
+          ListHeaderComponent={renderHeader()}
           ListEmptyComponent={
             <Text style={styles.emptyText}>Cửa hàng chưa có đánh giá nào.</Text>
           }

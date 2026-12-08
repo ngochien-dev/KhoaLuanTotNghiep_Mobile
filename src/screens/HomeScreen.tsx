@@ -42,16 +42,18 @@ type HomeNav = CompositeNavigationProp<
 
 const SORT_OPTIONS = [
   { key: 'newest', label: 'Mới nhất' },
-  { key: 'price_asc', label: 'Giá tăng dần' },
-  { key: 'price_desc', label: 'Giá giảm dần' },
+  { key: 'price_asc', label: 'Giá tăng' },
+  { key: 'price_desc', label: 'Giá giảm' },
 ];
 
 const CONDITION_FILTERS = [
-  { key: '', label: 'Tất cả tình trạng' },
+  { key: '', label: 'Tất cả' },
   { key: 'NEW', label: 'Mới 100%' },
   { key: 'LIKE_NEW', label: 'Như mới' },
   { key: 'GOOD', label: 'Tốt' },
 ];
+
+const PAGE_SIZE = 20;
 
 function flattenCategories(tree: CategoryItem[]): CategoryItem[] {
   const result: CategoryItem[] = [];
@@ -66,9 +68,30 @@ function flattenCategories(tree: CategoryItem[]): CategoryItem[] {
   return result;
 }
 
-const PAGE_SIZE = 20;
+// Chọn icon trực quan theo tên/slug danh mục sản phẩm
+function getCategoryIcon(cat: CategoryItem): keyof typeof Ionicons.glyphMap {
+  const key = `${cat.slug} ${cat.name}`.toLowerCase();
+  if (key.includes('laptop')) return 'laptop-outline';
+  if (key.includes('man-hinh') || key.includes('màn hình') || key.includes('monitor')) {
+    return 'desktop-outline';
+  }
+  if (key.includes('vga') || key.includes('gpu') || key.includes('card')) {
+    return 'videocam-outline';
+  }
+  if (key.includes('cpu') || key.includes('chip') || key.includes('linh-kien') || key.includes('linh kiện')) {
+    return 'hardware-chip-outline';
+  }
+  if (key.includes('ban-phim') || key.includes('chuot') || key.includes('ngoai-vi') || key.includes('ngoại vi')) {
+    return 'game-controller-outline';
+  }
+  if (key.includes('mang') || key.includes('wifi') || key.includes('router')) {
+    return 'wifi-outline';
+  }
+  if (key.includes('pc') || key.includes('bo')) return 'cube-outline';
+  return 'pricetag-outline';
+}
 
-// Tính danh sách số trang hiển thị gọn (kèm dấu "..." nếu có nhiều trang)
+// Tính danh sách số trang hiển thị gọn (kèm dấu "…" nếu có nhiều trang)
 function getVisiblePages(currentPage: number, totalPages: number): Array<number | 'ellipsis'> {
   if (totalPages <= 5) {
     return Array.from({ length: totalPages }, (_, i) => i);
@@ -210,6 +233,19 @@ export default function HomeScreen() {
   const totalElements = listingsQuery.data?.totalElements ?? listings.length;
   const totalPages = listingsQuery.data?.totalPages ?? (listings.length > 0 ? 1 : 0);
 
+  const hasActiveFilters = Boolean(
+    keyword.trim() || selectedCategory || selectedCondition || sortBy !== 'newest',
+  );
+
+  const handleClearFilters = () => {
+    setSearchInput('');
+    setKeyword('');
+    setSelectedCategory('');
+    setSelectedCondition('');
+    setSortBy('newest');
+    setPage(0);
+  };
+
   // Chuyển trang danh sách sản phẩm và cuộn mượt lên đầu danh sách
   const handleSelectPage = (nextPage: number) => {
     if (nextPage < 0 || nextPage >= totalPages || nextPage === page) return;
@@ -224,162 +260,56 @@ export default function HomeScreen() {
     return listings;
   }, [listings]);
 
-  const renderHeader = () => (
-    <View style={styles.headerBlock}>
-      {/* Brand + Actions */}
-      <View style={styles.brandRow}>
-        <View style={styles.brandLeft}>
-          <View style={styles.logoMark}>
-            <Ionicons name="hardware-chip" size={18} color="#fff" />
-          </View>
-          <View>
-            <Text style={styles.brandTitle}>TechMarket.AI</Text>
-            <Text style={styles.brandSubtitle}>
-              {isAuthenticated && user ? `Xin chào, ${user.fullName}` : 'Sàn linh kiện PC tích hợp AI'}
-            </Text>
-          </View>
-        </View>
-        <View style={styles.brandActions}>
-          <TouchableOpacity
-            style={styles.iconCircle}
-            onPress={() => setServerModalVisible(true)}
-            accessibilityLabel="Cấu hình API"
-          >
-            <Ionicons name="server-outline" size={17} color={colors.inkSoft} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.iconCircle}
-            onPress={() =>
-              isAuthenticated
-                ? navigation.navigate('Notifications')
-                : navigation.navigate('Auth', { initialMode: 'login' })
-            }
-            accessibilityLabel="Thông báo"
-          >
-            <Ionicons name="notifications-outline" size={18} color={colors.ink} />
-            {notifUnread > 0 && (
-              <View style={styles.cartBadge}>
-                <Text style={styles.cartBadgeText}>{notifUnread > 99 ? '99+' : notifUnread}</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.iconCircle}
-            onPress={() =>
-              isAuthenticated
-                ? navigation.navigate('ChatList')
-                : navigation.navigate('Auth', { initialMode: 'login' })
-            }
-            accessibilityLabel="Tin nhắn"
-          >
-            <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.ink} />
-            {chatUnread > 0 && (
-              <View style={styles.cartBadge}>
-                <Text style={styles.cartBadgeText}>{chatUnread > 99 ? '99+' : chatUnread}</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.iconCircle}
-            onPress={() => navigation.navigate('Cart')}
-            accessibilityLabel="Giỏ hàng"
-          >
-            <Ionicons name="cart-outline" size={18} color={colors.ink} />
-            {cartCount > 0 && (
-              <View style={styles.cartBadge}>
-                <Text style={styles.cartBadgeText}>{cartCount > 99 ? '99+' : cartCount}</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Search bar */}
-      <View style={styles.searchBar}>
-        <Ionicons name="search" size={18} color={colors.muted} />
-        <TextInput
-          value={searchInput}
-          onChangeText={setSearchInput}
-          onSubmitEditing={() => setKeyword(searchInput)}
-          returnKeyType="search"
-          placeholder="Tìm RTX 4060, Ryzen 5, Laptop, Màn hình..."
-          placeholderTextColor={colors.mutedLight}
-          style={styles.searchInput}
-        />
-        {searchInput.length > 0 && (
-          <TouchableOpacity
-            onPress={() => {
-              setSearchInput('');
-              setKeyword('');
-            }}
-          >
-            <Ionicons name="close-circle" size={18} color={colors.mutedLight} />
-          </TouchableOpacity>
-        )}
-        <TouchableOpacity style={styles.searchBtn} onPress={() => setKeyword(searchInput)}>
-          <Text style={styles.searchBtnText}>Tìm</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* AI + PC Builder Quick Banner Cards */}
-      <View style={styles.quickCardsRow}>
-        <TouchableOpacity
-          style={styles.aiCard}
-          activeOpacity={0.85}
-          onPress={() => navigation.navigate('AiAssistant')}
-        >
-          <View style={styles.aiIconBox}>
-            <Ionicons name="sparkles" size={18} color={colors.lavenderText} />
-          </View>
-          <Text style={styles.aiCardTitle}>Trợ lý AI gợi ý</Text>
-          <Text style={styles.aiCardDesc}>Tư vấn theo nhu cầu & ngân sách</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.builderCard}
-          activeOpacity={0.85}
-          onPress={() => navigation.navigate('PcBuilderTab')}
-        >
-          <View style={styles.builderIconBox}>
-            <Ionicons name="construct-outline" size={18} color="#fff" />
-          </View>
-          <Text style={styles.builderCardTitle}>Tự Build PC</Text>
-          <Text style={styles.builderCardDesc}>Lọc linh kiện tương thích tự động</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Secondary Quick Shortcuts: Post, Shops, Compare */}
+  // Phần điều hướng nhanh, danh mục & bộ lọc đặt gọn trong đầu danh sách cuộn
+  const renderListHeader = () => (
+    <View style={styles.listHeaderBlock}>
+      {/* Lối tắt tiện ích tinh gọn: Đăng tin · Cửa hàng · So sánh */}
       <View style={styles.shortcutsRow}>
         <TouchableOpacity
-          style={styles.shortcutPill}
+          style={styles.shortcutCard}
+          activeOpacity={0.85}
           onPress={() =>
             isAuthenticated
               ? navigation.navigate('CreateListing')
               : navigation.navigate('Auth', { initialMode: 'login' })
           }
         >
-          <Ionicons name="add-circle-outline" size={15} color={colors.primary} />
-          <Text style={styles.shortcutText}>Đăng tin</Text>
+          <View style={[styles.shortcutIconWrap, { backgroundColor: colors.surfaceMuted }]}>
+            <Ionicons name="add-circle" size={17} color={colors.primary} />
+          </View>
+          <Text style={styles.shortcutText} numberOfLines={1}>
+            Đăng tin
+          </Text>
         </TouchableOpacity>
+
         <TouchableOpacity
-          style={styles.shortcutPill}
+          style={styles.shortcutCard}
+          activeOpacity={0.85}
           onPress={() => navigation.navigate('Shops')}
         >
-          <Ionicons name="storefront-outline" size={15} color={colors.lavenderText} />
-          <Text style={styles.shortcutText}>Cửa hàng</Text>
+          <View style={[styles.shortcutIconWrap, { backgroundColor: colors.lavenderBg }]}>
+            <Ionicons name="storefront" size={16} color={colors.lavenderText} />
+          </View>
+          <Text style={styles.shortcutText} numberOfLines={1}>
+            Cửa hàng
+          </Text>
         </TouchableOpacity>
+
         <TouchableOpacity
-          style={styles.shortcutPill}
+          style={styles.shortcutCard}
+          activeOpacity={0.85}
           onPress={() => navigation.navigate('Compare')}
         >
-          <Ionicons name="git-compare-outline" size={15} color={colors.cyan} />
-          <Text style={styles.shortcutText}>
+          <View style={[styles.shortcutIconWrap, { backgroundColor: colors.cyanBg }]}>
+            <Ionicons name="git-compare" size={16} color={colors.cyan} />
+          </View>
+          <Text style={styles.shortcutText} numberOfLines={1}>
             So sánh{compareItems.length > 0 ? ` (${compareItems.length})` : ''}
           </Text>
         </TouchableOpacity>
       </View>
 
-      {/* Categories horizontal pills */}
+      {/* Danh mục ngang kèm icon */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -389,6 +319,11 @@ export default function HomeScreen() {
           style={[styles.chip, !selectedCategory && styles.chipActive]}
           onPress={() => setSelectedCategory('')}
         >
+          <Ionicons
+            name="grid-outline"
+            size={13}
+            color={!selectedCategory ? '#fff' : colors.inkSoft}
+          />
           <Text style={[styles.chipText, !selectedCategory && styles.chipTextActive]}>Tất cả</Text>
         </TouchableOpacity>
         {categories.slice(0, 14).map((cat) => {
@@ -399,13 +334,18 @@ export default function HomeScreen() {
               style={[styles.chip, active && styles.chipActive]}
               onPress={() => setSelectedCategory(active ? '' : cat.slug)}
             >
+              <Ionicons
+                name={getCategoryIcon(cat)}
+                size={13}
+                color={active ? '#fff' : colors.inkSoft}
+              />
               <Text style={[styles.chipText, active && styles.chipTextActive]}>{cat.name}</Text>
             </TouchableOpacity>
           );
         })}
       </ScrollView>
 
-      {/* Sort & Condition row */}
+      {/* Thanh sắp xếp & lọc tình trạng gọn gàng */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -440,24 +380,36 @@ export default function HomeScreen() {
             </TouchableOpacity>
           );
         })}
+        {hasActiveFilters ? (
+          <TouchableOpacity style={styles.clearFilterPill} onPress={handleClearFilters}>
+            <Ionicons name="refresh-outline" size={12} color={colors.danger} />
+            <Text style={styles.clearFilterText}>Xóa lọc</Text>
+          </TouchableOpacity>
+        ) : null}
       </ScrollView>
 
+      {/* Tiêu đề danh sách sản phẩm */}
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>
-          {keyword ? `Kết quả cho "${keyword}"` : 'Sản phẩm đang bán'}
-        </Text>
-        <Text style={styles.sectionCount}>
-          {totalPages > 1
-            ? `${totalElements} tin · Trang ${page + 1}/${totalPages}`
-            : `${totalElements} tin`}
-        </Text>
+        <View style={styles.sectionTitleWrap}>
+          <View style={styles.sectionDot} />
+          <Text style={styles.sectionTitle} numberOfLines={1}>
+            {keyword ? `Kết quả cho "${keyword}"` : 'Sản phẩm đang bán'}
+          </Text>
+        </View>
+        <View style={styles.countBadge}>
+          <Text style={styles.sectionCount}>
+            {totalPages > 1
+              ? `${totalElements} tin · Tr.${page + 1}/${totalPages}`
+              : `${totalElements} tin`}
+          </Text>
+        </View>
       </View>
     </View>
   );
 
   // Thanh phân trang có đánh số (Trang 1, 2, 3...) ở cuối danh sách sản phẩm
   const renderFooter = () => {
-    if (totalPages <= 1) return null;
+    if (totalPages <= 1) return undefined;
     const visiblePages = getVisiblePages(page, totalPages);
     const rangeStart = page * PAGE_SIZE + 1;
     const rangeEnd = Math.min((page + 1) * PAGE_SIZE, totalElements);
@@ -526,18 +478,124 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
+      {/* Thanh thương hiệu & tìm kiếm cố định phía trên — giữ bàn phím ổn định tuyệt đối khi gõ */}
+      <View style={styles.stickyHeader}>
+        <View style={styles.brandRow}>
+          <View style={styles.brandLeft}>
+            <View style={styles.logoMark}>
+              <Ionicons name="hardware-chip" size={17} color="#fff" />
+            </View>
+            <View>
+              <View style={styles.brandNameRow}>
+                <Text style={styles.brandTitle}>TechMarket</Text>
+                <Text style={styles.brandAi}>.AI</Text>
+              </View>
+              <Text style={styles.brandSubtitle} numberOfLines={1}>
+                {isAuthenticated && user
+                  ? `Xin chào, ${user.fullName}`
+                  : 'Sàn linh kiện PC & Laptop'}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.brandActions}>
+            <TouchableOpacity
+              style={styles.iconCircle}
+              onPress={() => setServerModalVisible(true)}
+              accessibilityLabel="Cấu hình API"
+            >
+              <Ionicons name="server-outline" size={16} color={colors.inkSoft} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.iconCircle}
+              onPress={() =>
+                isAuthenticated
+                  ? navigation.navigate('Notifications')
+                  : navigation.navigate('Auth', { initialMode: 'login' })
+              }
+              accessibilityLabel="Thông báo"
+            >
+              <Ionicons name="notifications-outline" size={17} color={colors.ink} />
+              {notifUnread > 0 && (
+                <View style={styles.cartBadge}>
+                  <Text style={styles.cartBadgeText}>
+                    {notifUnread > 99 ? '99+' : notifUnread}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.iconCircle}
+              onPress={() =>
+                isAuthenticated
+                  ? navigation.navigate('ChatList')
+                  : navigation.navigate('Auth', { initialMode: 'login' })
+              }
+              accessibilityLabel="Tin nhắn"
+            >
+              <Ionicons name="chatbubble-ellipses-outline" size={17} color={colors.ink} />
+              {chatUnread > 0 && (
+                <View style={styles.cartBadge}>
+                  <Text style={styles.cartBadgeText}>{chatUnread > 99 ? '99+' : chatUnread}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.iconCircle}
+              onPress={() => navigation.navigate('Cart')}
+              accessibilityLabel="Giỏ hàng"
+            >
+              <Ionicons name="cart-outline" size={17} color={colors.ink} />
+              {cartCount > 0 && (
+                <View style={styles.cartBadge}>
+                  <Text style={styles.cartBadgeText}>{cartCount > 99 ? '99+' : cartCount}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Thanh tìm kiếm cố định */}
+        <View style={styles.searchBar}>
+          <Ionicons name="search" size={17} color={colors.muted} />
+          <TextInput
+            value={searchInput}
+            onChangeText={setSearchInput}
+            onSubmitEditing={() => setKeyword(searchInput)}
+            returnKeyType="search"
+            placeholder="Tìm RTX 4060, Ryzen 5, Laptop, Màn hình..."
+            placeholderTextColor={colors.mutedLight}
+            style={styles.searchInput}
+          />
+          {searchInput.length > 0 && (
+            <TouchableOpacity
+              onPress={() => {
+                setSearchInput('');
+                setKeyword('');
+              }}
+            >
+              <Ionicons name="close-circle" size={18} color={colors.mutedLight} />
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity style={styles.searchBtn} onPress={() => setKeyword(searchInput)}>
+            <Text style={styles.searchBtnText}>Tìm</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
       <FlatList<ListingSummary>
         ref={flatListRef}
         data={gridListings}
         keyExtractor={(item) => item.id}
         numColumns={2}
+        keyboardShouldPersistTaps="handled"
         columnWrapperStyle={styles.gridRow}
         contentContainerStyle={[
           styles.listContent,
           compareItems.length > 0 && { paddingBottom: 132 },
         ]}
-        ListHeaderComponent={renderHeader}
-        ListFooterComponent={renderFooter}
+        ListHeaderComponent={renderListHeader()}
+        ListFooterComponent={renderFooter()}
         refreshControl={
           <RefreshControl
             refreshing={listingsQuery.isRefetching}
@@ -589,6 +647,11 @@ export default function HomeScreen() {
             <View style={styles.centerBox}>
               <Ionicons name="search-outline" size={38} color={colors.mutedLight} />
               <Text style={styles.emptyText}>Không tìm thấy sản phẩm phù hợp.</Text>
+              {hasActiveFilters ? (
+                <TouchableOpacity style={styles.retryBtn} onPress={handleClearFilters}>
+                  <Text style={styles.retryBtnText}>Xem lại tất cả sản phẩm</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           )
         }
@@ -600,8 +663,8 @@ export default function HomeScreen() {
           onPress={() => navigation.navigate('Compare')}
         >
           <Ionicons name="git-compare" size={16} color="#fff" />
-          <Text style={styles.floatingCompareText}>
-            Đang chọn {compareItems.length}/3 sản phẩm để so sánh · Xem ngay
+          <Text style={styles.floatingCompareText} numberOfLines={1}>
+            So sánh ({compareItems.length}/3) · Xem ngay
           </Text>
         </TouchableOpacity>
       )}
@@ -616,34 +679,45 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  listContent: { paddingBottom: 92 },
-  headerBlock: { paddingHorizontal: 14, paddingTop: 10, gap: 12 },
+  stickyHeader: {
+    backgroundColor: colors.surface,
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 11,
+    gap: 10,
+    borderBottomWidth: 1,
+    borderColor: colors.border,
+  },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
   },
   brandLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 9,
+    flex: 1,
   },
   logoMark: {
-    width: 36,
-    height: 36,
+    width: 34,
+    height: 34,
     borderRadius: 10,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  brandTitle: { fontSize: 17, fontWeight: '800', color: colors.ink },
-  brandSubtitle: { fontSize: 11, color: colors.muted },
-  brandActions: { flexDirection: 'row', gap: 8 },
+  brandNameRow: { flexDirection: 'row', alignItems: 'baseline' },
+  brandTitle: { fontSize: 16.5, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
+  brandAi: { fontSize: 16.5, fontWeight: '800', color: colors.lavenderText, letterSpacing: -0.3 },
+  brandSubtitle: { fontSize: 11, color: colors.muted, marginTop: 1 },
+  brandActions: { flexDirection: 'row', gap: 7 },
   iconCircle: {
-    width: 36,
-    height: 36,
+    width: 34,
+    height: 34,
     borderRadius: radius.full,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.bg,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',
@@ -654,8 +728,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: -4,
     top: -4,
-    minWidth: 18,
-    height: 18,
+    minWidth: 17,
+    height: 17,
     borderRadius: 9,
     backgroundColor: colors.danger,
     alignItems: 'center',
@@ -664,77 +738,69 @@ const styles = StyleSheet.create({
   },
   cartBadgeText: {
     color: '#fff',
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '800',
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.surface,
+    backgroundColor: colors.bg,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingLeft: 12,
-    paddingRight: 6,
-    paddingVertical: 6,
+    borderRadius: radius.full,
+    paddingLeft: 13,
+    paddingRight: 5,
+    paddingVertical: 5,
     gap: 8,
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 13.5,
     color: colors.ink,
     paddingVertical: 4,
   },
   searchBtn: {
     backgroundColor: colors.primary,
-    borderRadius: radius.sm,
-    paddingHorizontal: 12,
+    borderRadius: radius.full,
+    paddingHorizontal: 14,
     paddingVertical: 7,
   },
   searchBtnText: { color: '#fff', fontSize: 12, fontWeight: '700' },
-  quickCardsRow: {
-    flexDirection: 'row',
+  listContent: { paddingBottom: 92 },
+  listHeaderBlock: {
+    paddingHorizontal: 14,
+    paddingTop: 12,
     gap: 10,
   },
-  aiCard: {
+  shortcutsRow: { flexDirection: 'row', gap: 9 },
+  shortcutCard: {
     flex: 1,
-    backgroundColor: colors.lavenderBg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.lavenderBorder,
+    borderColor: colors.border,
     borderRadius: radius.md,
-    padding: 12,
+    paddingVertical: 9,
+    paddingHorizontal: 8,
+    elevation: 1,
   },
-  aiIconBox: {
-    width: 32,
-    height: 32,
+  shortcutIconWrap: {
+    width: 28,
+    height: 28,
     borderRadius: 9,
-    backgroundColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
   },
-  aiCardTitle: { fontSize: 14, fontWeight: '800', color: colors.lavenderText },
-  aiCardDesc: { fontSize: 11, color: colors.lavenderText, opacity: 0.8, marginTop: 2 },
-  builderCard: {
-    flex: 1,
-    backgroundColor: colors.primary,
-    borderRadius: radius.md,
-    padding: 12,
-  },
-  builderIconBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 9,
-    backgroundColor: 'rgba(255,255,255,0.16)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
-  },
-  builderCardTitle: { fontSize: 14, fontWeight: '800', color: '#fff' },
-  builderCardDesc: { fontSize: 11, color: '#cbd5e1', marginTop: 2 },
-  chipsRow: { gap: 8, paddingVertical: 2 },
+  shortcutText: { fontSize: 12.5, fontWeight: '700', color: colors.ink },
+  chipsRow: { gap: 7, paddingVertical: 1 },
   chip: {
-    paddingHorizontal: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: radius.full,
     backgroundColor: colors.surface,
@@ -746,29 +812,62 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   chipText: { fontSize: 12, fontWeight: '600', color: colors.inkSoft },
-  chipTextActive: { color: '#fff' },
+  chipTextActive: { color: '#fff', fontWeight: '700' },
   filterRow: { gap: 6, alignItems: 'center' },
   filterPill: {
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: radius.sm,
+    borderRadius: radius.full,
     backgroundColor: colors.surfaceMuted,
   },
   filterPillActive: {
     backgroundColor: colors.lavenderBg,
+    borderWidth: 1,
+    borderColor: colors.lavenderBorder,
   },
   filterText: { fontSize: 11, fontWeight: '600', color: colors.muted },
-  filterTextActive: { color: colors.lavenderText },
-  dividerVert: { width: 1, height: 16, backgroundColor: colors.borderStrong, marginHorizontal: 4 },
+  filterTextActive: { color: colors.lavenderText, fontWeight: '700' },
+  clearFilterPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: radius.full,
+    backgroundColor: colors.dangerBg,
+  },
+  clearFilterText: { fontSize: 11, fontWeight: '700', color: colors.danger },
+  dividerVert: { width: 1, height: 14, backgroundColor: colors.borderStrong, marginHorizontal: 3 },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: 2,
     marginBottom: 8,
+    gap: 8,
   },
-  sectionTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
-  sectionCount: { fontSize: 12, color: colors.muted },
+  sectionTitleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    flex: 1,
+  },
+  sectionDot: {
+    width: 4,
+    height: 16,
+    borderRadius: 2,
+    backgroundColor: colors.primary,
+  },
+  sectionTitle: { fontSize: 15.5, fontWeight: '800', color: colors.ink, flexShrink: 1 },
+  countBadge: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.full,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  sectionCount: { fontSize: 11, fontWeight: '700', color: colors.muted },
   gridRow: {
     paddingHorizontal: 14,
     gap: 10,
@@ -796,20 +895,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   configBtnText: { color: colors.lavenderText, fontSize: 13, fontWeight: '700' },
-  shortcutsRow: { flexDirection: 'row', gap: 8 },
-  shortcutPill: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingVertical: 9,
-  },
-  shortcutText: { fontSize: 12, fontWeight: '700', color: colors.ink },
   floatingCompare: {
     position: 'absolute',
     left: 14,

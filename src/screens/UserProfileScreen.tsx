@@ -72,7 +72,7 @@ export default function UserProfileScreen() {
   const count = ratingQuery.data?.totalReviews ?? ratingQuery.data?.count ?? 0;
 
   const renderHeader = () => {
-    if (!profile) return null;
+    if (!profile) return undefined;
     return (
       <View style={styles.headerCard}>
         <View style={styles.headerBody}>
@@ -161,7 +161,7 @@ export default function UserProfileScreen() {
           numColumns={2}
           columnWrapperStyle={styles.gridRow}
           contentContainerStyle={{ paddingBottom: 28 }}
-          ListHeaderComponent={renderHeader}
+          ListHeaderComponent={renderHeader()}
           ListEmptyComponent={
             <Text style={styles.emptyText}>Người dùng này chưa có tin đăng cá nhân nào.</Text>
           }
@@ -182,7 +182,7 @@ export default function UserProfileScreen() {
           data={reviewsQuery.data ?? []}
           keyExtractor={(r) => r.id}
           contentContainerStyle={{ paddingBottom: 28 }}
-          ListHeaderComponent={renderHeader}
+          ListHeaderComponent={renderHeader()}
           ListEmptyComponent={
             <Text style={styles.emptyText}>Người dùng này chưa có đánh giá nào.</Text>
           }

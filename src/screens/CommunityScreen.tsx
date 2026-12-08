@@ -489,7 +489,8 @@ export default function CommunityScreen() {
         ref={flatListRef}
         data={posts}
         keyExtractor={(p) => p.id}
-        ListHeaderComponent={renderHeader}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={renderHeader()}
         ListFooterComponent={
           totalPages > 1 ? (
             <View style={styles.pagerRow}>
