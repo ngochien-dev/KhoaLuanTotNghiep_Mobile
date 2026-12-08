@@ -41,6 +41,7 @@ export default function AccountScreen() {
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [changePwOpen, setChangePwOpen] = useState(false);
+  const [webOnlyNotice, setWebOnlyNotice] = useState<'SHOP' | 'ADMIN' | null>(null);
 
   const [fullName, setFullName] = useState(user?.fullName ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
@@ -152,7 +153,13 @@ export default function AccountScreen() {
               <Text style={styles.userEmail}>{user.email}</Text>
               <View style={styles.roleRow}>
                 <View style={styles.roleBadge}>
-                  <Text style={styles.roleBadgeText}>Thành viên TechMarket</Text>
+                  <Text style={styles.roleBadgeText}>
+                    {user.role === 'ADMIN'
+                      ? 'Quản trị viên'
+                      : user.role === 'SELLER'
+                        ? 'Cá nhân · Có cửa hàng'
+                        : 'Thành viên TechMarket'}
+                  </Text>
                 </View>
                 {user.phone ? <Text style={styles.phoneText}>{user.phone}</Text> : null}
               </View>
@@ -185,6 +192,55 @@ export default function AccountScreen() {
                 <Text style={styles.secondaryBtnText}>Đăng ký</Text>
               </TouchableOpacity>
             </View>
+          </View>
+        )}
+
+        {/* Chuyển chế độ Cửa hàng / Quản trị (thông báo dùng bản Web để tránh người dùng hiểu nhầm mất shop) */}
+        {isAuthenticated && user?.role === 'SELLER' && (
+          <View style={styles.shopCard}>
+            <View style={styles.shopCardHeader}>
+              <View style={styles.webModeIcon}>
+                <Ionicons name="storefront-outline" size={18} color={colors.lavenderText} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.shopCardTitle}>Chế độ Cửa hàng</Text>
+                <Text style={styles.shopCardSub}>
+                  Đang dùng chế độ Cá nhân · Gian hàng của bạn vẫn đang hoạt động
+                </Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              style={styles.shopPrimaryBtn}
+              activeOpacity={0.85}
+              onPress={() => setWebOnlyNotice('SHOP')}
+            >
+              <Ionicons name="swap-horizontal" size={15} color="#fff" />
+              <Text style={styles.shopPrimaryText}>Chuyển sang chế độ Cửa hàng</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {isAuthenticated && user?.role === 'ADMIN' && (
+          <View style={styles.adminCard}>
+            <View style={styles.shopCardHeader}>
+              <View style={styles.adminModeIcon}>
+                <Ionicons name="shield-checkmark-outline" size={18} color={colors.cyan} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.adminCardTitle}>Quản trị hệ thống (Admin)</Text>
+                <Text style={styles.adminCardSub}>
+                  Ứng dụng di động hiển thị vai trò thành viên · Quản trị dùng bản Web
+                </Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              style={styles.adminPrimaryBtn}
+              activeOpacity={0.85}
+              onPress={() => setWebOnlyNotice('ADMIN')}
+            >
+              <Ionicons name="desktop-outline" size={15} color="#fff" />
+              <Text style={styles.shopPrimaryText}>Mở trang Quản trị</Text>
+            </TouchableOpacity>
           </View>
         )}
 
@@ -397,6 +453,74 @@ export default function AccountScreen() {
         </View>
       </Modal>
 
+      {/* Modal thông báo tính năng Cửa hàng / Admin chỉ hỗ trợ trên bản Web */}
+      <Modal
+        visible={webOnlyNotice !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setWebOnlyNotice(null)}
+      >
+        <View style={styles.overlay}>
+          <View style={styles.webNoticeDialog}>
+            <View
+              style={[
+                styles.webNoticeHeroIcon,
+                webOnlyNotice === 'ADMIN' && {
+                  backgroundColor: colors.cyanBg,
+                  borderColor: '#bae6fd',
+                },
+              ]}
+            >
+              <Ionicons
+                name={webOnlyNotice === 'ADMIN' ? 'desktop-outline' : 'laptop-outline'}
+                size={28}
+                color={webOnlyNotice === 'ADMIN' ? colors.cyan : colors.lavenderText}
+              />
+            </View>
+
+            <Text style={styles.webNoticeTitle}>
+              {webOnlyNotice === 'ADMIN'
+                ? 'Trang Quản trị chỉ hỗ trợ bản Web'
+                : 'Chế độ Cửa hàng chỉ hỗ trợ bản Web'}
+            </Text>
+
+            <Text style={styles.webNoticeDesc}>
+              {webOnlyNotice === 'ADMIN'
+                ? 'Tài khoản Quản trị viên của bạn vẫn hoạt động bình thường. Các tính năng duyệt tin, duyệt cửa hàng, xử lý báo cáo và thống kê hệ thống hiện chỉ hỗ trợ trên phiên bản Web TechMarket.AI.'
+                : 'Gian hàng của bạn vẫn đang hoạt động bình thường trên hệ thống. Để quản lý Kênh Cửa hàng (đăng sản phẩm gian hàng, xử lý đơn bán, báo cáo doanh thu), vui lòng truy cập phiên bản Web TechMarket.AI trên trình duyệt.'}
+            </Text>
+
+            <View style={styles.webNoticeTip}>
+              <Ionicons name="globe-outline" size={15} color={colors.inkSoft} />
+              <Text style={styles.webNoticeTipText}>
+                Trên ứng dụng di động, bạn vẫn có thể mua sắm, chat, Build PC và đăng tin cá nhân bình thường.
+              </Text>
+            </View>
+
+            <View style={styles.webNoticeActions}>
+              {webOnlyNotice === 'SHOP' && user?.id ? (
+                <TouchableOpacity
+                  style={styles.webNoticeSecondaryBtn}
+                  onPress={() => {
+                    setWebOnlyNotice(null);
+                    navigation.navigate('ShopDetail', { shopId: user.id });
+                  }}
+                >
+                  <Ionicons name="storefront-outline" size={15} color={colors.lavenderText} />
+                  <Text style={styles.webNoticeSecondaryText}>Xem gian hàng công khai</Text>
+                </TouchableOpacity>
+              ) : null}
+              <TouchableOpacity
+                style={styles.webNoticePrimaryBtn}
+                onPress={() => setWebOnlyNotice(null)}
+              >
+                <Text style={styles.webNoticePrimaryText}>Đã hiểu</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       <ServerUrlModal visible={serverModalOpen} onClose={() => setServerModalOpen(false)} />
     </SafeAreaView>
   );
@@ -447,7 +571,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   headerTitle: { fontSize: 18, fontWeight: '800', color: colors.ink },
-  scroll: { padding: 14, gap: 12, paddingBottom: 32 },
+  scroll: { padding: 14, gap: 12, paddingBottom: 92 },
   profileCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -494,17 +618,135 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 10,
   },
-  shopCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  adminCard: {
+    backgroundColor: colors.cyanBg,
+    borderWidth: 1,
+    borderColor: '#bae6fd',
+    borderRadius: radius.md,
+    padding: 14,
+    gap: 10,
+  },
+  webModeIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  adminModeIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shopCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   shopCardTitle: { fontSize: 14, fontWeight: '800', color: colors.lavenderText },
+  shopCardSub: { fontSize: 11, color: colors.lavenderText, opacity: 0.85, marginTop: 2, lineHeight: 15 },
+  adminCardTitle: { fontSize: 14, fontWeight: '800', color: '#075985' },
+  adminCardSub: { fontSize: 11, color: '#0369a1', opacity: 0.9, marginTop: 2, lineHeight: 15 },
   shopCardBtns: { flexDirection: 'row', gap: 8 },
   shopPrimaryBtn: {
-    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
     backgroundColor: colors.primary,
     borderRadius: radius.sm,
     paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  adminPrimaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#0369a1',
+    borderRadius: radius.sm,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  shopPrimaryText: { color: '#fff', fontSize: 12.5, fontWeight: '700' },
+  webNoticeDialog: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.xl,
+    padding: 20,
+    gap: 12,
     alignItems: 'center',
   },
-  shopPrimaryText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  webNoticeHeroIcon: {
+    width: 58,
+    height: 58,
+    borderRadius: 18,
+    backgroundColor: colors.lavenderBg,
+    borderWidth: 1,
+    borderColor: colors.lavenderBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  webNoticeTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: colors.ink,
+    textAlign: 'center',
+  },
+  webNoticeDesc: {
+    fontSize: 13.5,
+    color: colors.inkSoft,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  webNoticeTip: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    padding: 11,
+    width: '100%',
+  },
+  webNoticeTipText: {
+    flex: 1,
+    fontSize: 12,
+    color: colors.muted,
+    lineHeight: 17,
+  },
+  webNoticeActions: {
+    width: '100%',
+    gap: 8,
+    marginTop: 2,
+  },
+  webNoticeSecondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: colors.lavenderBg,
+    borderWidth: 1,
+    borderColor: colors.lavenderBorder,
+    borderRadius: radius.md,
+    paddingVertical: 11,
+  },
+  webNoticeSecondaryText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.lavenderText,
+  },
+  webNoticePrimaryBtn: {
+    backgroundColor: colors.primary,
+    borderRadius: radius.md,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  webNoticePrimaryText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#fff',
+  },
   shopOutlineBtn: {
     flex: 1,
     backgroundColor: colors.surface,
