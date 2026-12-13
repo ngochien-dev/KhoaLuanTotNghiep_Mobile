@@ -30,7 +30,7 @@ type AuthMode = 'login' | 'register' | 'verify' | 'forgot' | 'reset';
 
 const GOOGLE_WEB_CLIENT_ID =
   process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() ||
-  '689886238887-ado89jn0jm1sqbiuacpsd68j5fmo5dfi.apps.googleusercontent.com';
+  '794764962490-p1quuttoobd9ij80gockd8hb9mf5kgns.apps.googleusercontent.com';
 
 export default function AuthScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
