@@ -17,10 +17,13 @@ function detectMetroLanApiUrl(): string | null {
   }
 }
 
+// Địa chỉ Backend triển khai mặc định trên Render (dùng cho bản build APK)
+export const DEPLOYED_API_BASE_URL = 'https://techmarket-api-phup.onrender.com/api';
+
 export const DEFAULT_API_BASE_URL = (
   process.env.EXPO_PUBLIC_API_URL?.trim() ||
   detectMetroLanApiUrl() ||
-  'http://10.0.2.2:8080/api'
+  DEPLOYED_API_BASE_URL
 ).replace(/\/+$/, '');
 
 let currentApiBaseUrl = DEFAULT_API_BASE_URL;

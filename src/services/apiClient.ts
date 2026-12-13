@@ -22,7 +22,8 @@ interface RetryConfig extends InternalAxiosRequestConfig {
 let refreshPromise: Promise<string | null> | null = null;
 
 export const apiClient = axios.create({
-  timeout: 25000,
+  // Tăng timeout lên 45s để xử lý tốt Render cold-start và phản hồi Trợ lý AI
+  timeout: 45000,
   headers: {
     'Content-Type': 'application/json',
   },
