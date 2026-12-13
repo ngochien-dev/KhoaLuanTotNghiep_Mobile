@@ -11,7 +11,8 @@
     "preview": {
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://techmarket-api-phup.onrender.com/api"
+        "EXPO_PUBLIC_API_URL": "https://techmarket-api-phup.onrender.com/api",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "689886238887-ado89jn0jm1sqbiuacpsd68j5fmo5dfi.apps.googleusercontent.com"
       },
       "android": {
         "buildType": "apk"
@@ -19,7 +20,8 @@
     },
     "production": {
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://techmarket-api-phup.onrender.com/api"
+        "EXPO_PUBLIC_API_URL": "https://techmarket-api-phup.onrender.com/api",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "689886238887-ado89jn0jm1sqbiuacpsd68j5fmo5dfi.apps.googleusercontent.com"
       },
       "android": {
         "buildType": "apk"
