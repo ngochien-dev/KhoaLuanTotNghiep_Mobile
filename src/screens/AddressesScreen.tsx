@@ -15,6 +15,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { addressApi, type UserAddress } from '../services/api';
+import { fetchVnProvinces, fetchVnProvinceWards } from '../services/locationApi';
+import LocationPickerModal from '../components/LocationPickerModal';
 import { colors, radius } from '../theme';
 import { extractErrorMessage } from '../utils/format';
 
@@ -23,27 +25,42 @@ export default function AddressesScreen() {
   const queryClient = useQueryClient();
   const [addOpen, setAddOpen] = useState(false);
   const [addressDetail, setAddressDetail] = useState('');
-  const [ward, setWard] = useState('');
-  const [city, setCity] = useState('');
+  const [selectedProvince, setSelectedProvince] = useState<{ code: number; name: string } | null>(null);
+  const [selectedWard, setSelectedWard] = useState<string>('');
+  const [provincePickerOpen, setProvincePickerOpen] = useState(false);
+  const [wardPickerOpen, setWardPickerOpen] = useState(false);
 
   const listQuery = useQuery({
     queryKey: ['addresses'],
     queryFn: async () => (await addressApi.list()).data ?? [],
   });
 
+  const provincesQuery = useQuery({
+    queryKey: ['vn-provinces-v2'],
+    staleTime: 24 * 60 * 60_000,
+    queryFn: fetchVnProvinces,
+  });
+
+  const wardsQuery = useQuery({
+    queryKey: ['vn-wards-v2', selectedProvince?.code ?? 0],
+    enabled: Boolean(selectedProvince?.code),
+    staleTime: 24 * 60 * 60_000,
+    queryFn: () => fetchVnProvinceWards(selectedProvince!.code),
+  });
+
   const createMutation = useMutation({
     mutationFn: () =>
       addressApi.create({
         addressDetail: addressDetail.trim(),
-        ward: ward.trim(),
-        city: city.trim(),
+        ward: selectedWard.trim(),
+        city: selectedProvince?.name ?? '',
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['addresses'] });
       setAddOpen(false);
       setAddressDetail('');
-      setWard('');
-      setCity('');
+      setSelectedProvince(null);
+      setSelectedWard('');
     },
     onError: (err) => Alert.alert('Lỗi thêm địa chỉ', extractErrorMessage(err)),
   });
@@ -59,8 +76,16 @@ export default function AddressesScreen() {
   });
 
   const handleCreate = () => {
-    if (!addressDetail.trim() || !ward.trim() || !city.trim()) {
-      Alert.alert('Thiếu thông tin', 'Vui lòng nhập đầy đủ số nhà/đường, phường/xã và tỉnh/thành phố.');
+    if (!selectedProvince) {
+      Alert.alert('Thiếu tỉnh/thành phố', 'Vui lòng chọn Tỉnh / Thành phố từ danh sách.');
+      return;
+    }
+    if (!selectedWard.trim()) {
+      Alert.alert('Thiếu phường/xã', 'Vui lòng chọn Phường / Xã từ danh sách.');
+      return;
+    }
+    if (!addressDetail.trim()) {
+      Alert.alert('Thiếu địa chỉ chi tiết', 'Vui lòng nhập số nhà, tên đường.');
       return;
     }
     createMutation.mutate();
@@ -72,7 +97,7 @@ export default function AddressesScreen() {
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={20} color={colors.ink} />
         </TouchableOpacity>
-        <Text style={styles.topTitle}>Sổ địa chỉ</Text>
+        <Text style={styles.topTitle}>Sổ địa chỉ nhận hàng</Text>
         <TouchableOpacity style={styles.addHeaderBtn} onPress={() => setAddOpen(true)}>
           <Ionicons name="add" size={20} color="#fff" />
         </TouchableOpacity>
@@ -89,24 +114,44 @@ export default function AddressesScreen() {
           contentContainerStyle={styles.list}
           ListEmptyComponent={
             <View style={styles.center}>
-              <Ionicons name="location-outline" size={44} color={colors.mutedLight} />
-              <Text style={styles.emptyText}>Chưa có địa chỉ nhận hàng nào.</Text>
+              <View style={styles.emptyIcon}>
+                <Ionicons name="location-outline" size={32} color={colors.lavenderText} />
+              </View>
+              <Text style={styles.emptyTitle}>Chưa có địa chỉ nhận hàng</Text>
+              <Text style={styles.emptyText}>
+                Thêm địa chỉ chuẩn Tỉnh/Thành và Phường/Xã để tính phí giao hàng chính xác.
+              </Text>
               <TouchableOpacity style={styles.primaryBtn} onPress={() => setAddOpen(true)}>
+                <Ionicons name="add-circle-outline" size={16} color="#fff" />
                 <Text style={styles.primaryBtnText}>Thêm địa chỉ mới</Text>
               </TouchableOpacity>
             </View>
           }
           renderItem={({ item }) => (
-            <View style={styles.card}>
+            <View style={[styles.card, item.defaultAddress && styles.cardDefault]}>
               <View style={styles.cardTop}>
-                <Text style={styles.addrTitle}>
-                  {[item.addressDetail, item.ward, item.city].filter(Boolean).join(', ')}
-                </Text>
-                {item.defaultAddress && (
-                  <View style={styles.defaultBadge}>
-                    <Text style={styles.defaultBadgeText}>Mặc định</Text>
+                <View style={styles.pinIcon}>
+                  <Ionicons
+                    name={item.defaultAddress ? 'location' : 'location-outline'}
+                    size={17}
+                    color={item.defaultAddress ? colors.lavenderText : colors.inkSoft}
+                  />
+                </View>
+                <View style={{ flex: 1, gap: 3 }}>
+                  <View style={styles.addrHeaderRow}>
+                    <Text style={styles.addrCity} numberOfLines={1}>
+                      {item.city || 'Việt Nam'}
+                    </Text>
+                    {item.defaultAddress && (
+                      <View style={styles.defaultBadge}>
+                        <Text style={styles.defaultBadgeText}>Mặc định</Text>
+                      </View>
+                    )}
                   </View>
-                )}
+                  <Text style={styles.addrTitle}>
+                    {[item.addressDetail, item.ward].filter(Boolean).join(', ')}
+                  </Text>
+                </View>
               </View>
               <View style={styles.cardActions}>
                 {!item.defaultAddress && (
@@ -114,14 +159,23 @@ export default function AddressesScreen() {
                     style={styles.actionBtn}
                     onPress={() => defaultMutation.mutate(item.id)}
                   >
-                    <Text style={styles.actionText}>Đặt mặc định</Text>
+                    <Text style={styles.actionText}>Đặt làm mặc định</Text>
                   </TouchableOpacity>
                 )}
                 <TouchableOpacity
                   style={styles.deleteBtn}
-                  onPress={() => removeMutation.mutate(item.id)}
+                  onPress={() =>
+                    Alert.alert('Xóa địa chỉ?', 'Bạn có chắc muốn xóa địa chỉ này?', [
+                      { text: 'Hủy', style: 'cancel' },
+                      {
+                        text: 'Xóa',
+                        style: 'destructive',
+                        onPress: () => removeMutation.mutate(item.id),
+                      },
+                    ])
+                  }
                 >
-                  <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                  <Ionicons name="trash-outline" size={15} color={colors.danger} />
                   <Text style={styles.deleteText}>Xóa</Text>
                 </TouchableOpacity>
               </View>
@@ -130,31 +184,67 @@ export default function AddressesScreen() {
         />
       )}
 
-      <Modal visible={addOpen} transparent animationType="fade" onRequestClose={() => setAddOpen(false)}>
+      {/* Modal thêm địa chỉ chuẩn hành chính 2 cấp Việt Nam (Tỉnh/Thành -> Phường/Xã) */}
+      <Modal
+        visible={addOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setAddOpen(false)}
+      >
         <View style={styles.overlay}>
           <View style={styles.dialog}>
-            <Text style={styles.dialogTitle}>Thêm địa chỉ nhận hàng</Text>
-            <TextInput
-              value={city}
-              onChangeText={setCity}
-              placeholder="Tỉnh / Thành phố (VD: Thành phố Hồ Chí Minh)"
-              placeholderTextColor={colors.mutedLight}
-              style={styles.input}
-            />
-            <TextInput
-              value={ward}
-              onChangeText={setWard}
-              placeholder="Phường / Xã (VD: Phường 4, Quận Gò Vấp)"
-              placeholderTextColor={colors.mutedLight}
-              style={styles.input}
-            />
-            <TextInput
-              value={addressDetail}
-              onChangeText={setAddressDetail}
-              placeholder="Số nhà, tên đường (VD: 12 Nguyễn Văn Bảo)"
-              placeholderTextColor={colors.mutedLight}
-              style={styles.input}
-            />
+            <View style={styles.dialogHeader}>
+              <Text style={styles.dialogTitle}>Thêm địa chỉ nhận hàng</Text>
+              <TouchableOpacity onPress={() => setAddOpen(false)}>
+                <Ionicons name="close" size={22} color={colors.muted} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.field}>
+              <Text style={styles.fieldLabel}>Tỉnh / Thành phố *</Text>
+              <TouchableOpacity
+                style={styles.selectBox}
+                onPress={() => setProvincePickerOpen(true)}
+              >
+                <Text
+                  style={[styles.selectText, !selectedProvince && styles.selectPlaceholder]}
+                  numberOfLines={1}
+                >
+                  {selectedProvince?.name || 'Chọn Tỉnh / Thành phố'}
+                </Text>
+                <Ionicons name="chevron-down" size={17} color={colors.muted} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.field}>
+              <Text style={styles.fieldLabel}>Phường / Xã *</Text>
+              <TouchableOpacity
+                style={[styles.selectBox, !selectedProvince && styles.selectDisabled]}
+                disabled={!selectedProvince}
+                onPress={() => setWardPickerOpen(true)}
+              >
+                <Text
+                  style={[styles.selectText, !selectedWard && styles.selectPlaceholder]}
+                  numberOfLines={1}
+                >
+                  {selectedWard ||
+                    (selectedProvince ? 'Chọn Phường / Xã' : 'Vui lòng chọn Tỉnh / Thành phố trước')}
+                </Text>
+                <Ionicons name="chevron-down" size={17} color={colors.muted} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.field}>
+              <Text style={styles.fieldLabel}>Số nhà, tên đường *</Text>
+              <TextInput
+                value={addressDetail}
+                onChangeText={setAddressDetail}
+                placeholder="VD: 12 Nguyễn Văn Bảo"
+                placeholderTextColor={colors.mutedLight}
+                style={styles.input}
+              />
+            </View>
+
             <View style={styles.dialogActions}>
               <TouchableOpacity style={styles.cancelBtn} onPress={() => setAddOpen(false)}>
                 <Text style={styles.cancelText}>Hủy</Text>
@@ -172,6 +262,31 @@ export default function AddressesScreen() {
           </View>
         </View>
       </Modal>
+
+      <LocationPickerModal
+        visible={provincePickerOpen}
+        title="Chọn Tỉnh / Thành phố"
+        placeholder="Tìm tỉnh, thành phố (VD: Ho Chi Minh, Ha Noi)..."
+        items={(provincesQuery.data ?? []).map((p) => ({ code: p.code, name: p.name }))}
+        loading={provincesQuery.isPending}
+        selectedName={selectedProvince?.name}
+        onSelect={(item) => {
+          setSelectedProvince({ code: Number(item.code), name: item.name });
+          setSelectedWard('');
+        }}
+        onClose={() => setProvincePickerOpen(false)}
+      />
+
+      <LocationPickerModal
+        visible={wardPickerOpen}
+        title={selectedProvince ? `Phường / Xã · ${selectedProvince.name}` : 'Chọn Phường / Xã'}
+        placeholder="Tìm phường, xã..."
+        items={(wardsQuery.data ?? []).map((w) => ({ code: w.code, name: w.name }))}
+        loading={wardsQuery.isPending}
+        selectedName={selectedWard}
+        onSelect={(item) => setSelectedWard(item.name)}
+        onClose={() => setWardPickerOpen(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -206,42 +321,76 @@ const styles = StyleSheet.create({
   },
   topTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 10 },
-  emptyText: { fontSize: 14, color: colors.muted },
+  emptyIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
+    backgroundColor: colors.lavenderBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
+  emptyText: { fontSize: 13, color: colors.muted, textAlign: 'center', lineHeight: 19 },
   primaryBtn: {
     marginTop: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     backgroundColor: colors.primary,
-    borderRadius: radius.md,
+    borderRadius: radius.full,
     paddingHorizontal: 18,
     paddingVertical: 11,
   },
-  primaryBtnText: { color: '#fff', fontWeight: '700' },
+  primaryBtnText: { color: '#fff', fontWeight: '700', fontSize: 13.5 },
   list: { padding: 14, gap: 10 },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
     padding: 14,
     gap: 10,
+    elevation: 1,
   },
-  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
-  addrTitle: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.ink, lineHeight: 20 },
+  cardDefault: {
+    borderColor: colors.lavenderBorder,
+    backgroundColor: '#fdfcff',
+  },
+  cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  pinIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: colors.lavenderBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addrHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  addrCity: { fontSize: 14, fontWeight: '800', color: colors.ink, flexShrink: 1 },
+  addrTitle: { fontSize: 13, color: colors.inkSoft, lineHeight: 19 },
   defaultBadge: {
     backgroundColor: colors.sageBg,
     borderRadius: radius.full,
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 2.5,
   },
   defaultBadgeText: { fontSize: 10, fontWeight: '700', color: colors.sageText },
-  cardActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },
+  cardActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderColor: colors.surfaceMuted,
+  },
   actionBtn: {
     borderWidth: 1,
     borderColor: colors.borderStrong,
     borderRadius: radius.sm,
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 6,
   },
-  actionText: { fontSize: 12, fontWeight: '600', color: colors.inkSoft },
+  actionText: { fontSize: 12, fontWeight: '700', color: colors.inkSoft },
   deleteBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -254,17 +403,35 @@ const styles = StyleSheet.create({
   deleteText: { fontSize: 12, fontWeight: '700', color: colors.danger },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15,23,42,0.5)',
+    backgroundColor: 'rgba(15,23,42,0.55)',
     justifyContent: 'center',
-    padding: 20,
+    padding: 18,
   },
   dialog: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     padding: 18,
     gap: 12,
   },
-  dialogTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
+  dialogHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  dialogTitle: { fontSize: 16.5, fontWeight: '800', color: colors.ink },
+  field: { gap: 5 },
+  fieldLabel: { fontSize: 12.5, fontWeight: '700', color: colors.inkSoft },
+  selectBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    backgroundColor: colors.bg,
+  },
+  selectDisabled: { opacity: 0.55 },
+  selectText: { fontSize: 14, color: colors.ink, fontWeight: '600', flex: 1 },
+  selectPlaceholder: { color: colors.mutedLight, fontWeight: '400' },
   input: {
     borderWidth: 1,
     borderColor: colors.borderStrong,
@@ -273,15 +440,16 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     fontSize: 14,
     color: colors.ink,
+    backgroundColor: colors.bg,
   },
   dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 4 },
-  cancelBtn: { paddingHorizontal: 14, paddingVertical: 9 },
-  cancelText: { fontSize: 13, fontWeight: '600', color: colors.muted },
+  cancelBtn: { paddingHorizontal: 14, paddingVertical: 10 },
+  cancelText: { fontSize: 13.5, fontWeight: '600', color: colors.muted },
   okBtn: {
     backgroundColor: colors.primary,
     borderRadius: radius.md,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
   },
-  okText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  okText: { color: '#fff', fontSize: 13.5, fontWeight: '700' },
 });

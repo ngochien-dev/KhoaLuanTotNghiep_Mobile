@@ -6,6 +6,7 @@ import {
   Image,
   Modal,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -43,6 +44,18 @@ type BuilderNav = CompositeNavigationProp<
 type PickerSort = 'newest' | 'price_asc' | 'price_desc';
 
 const ESSENTIAL_SLOTS = new Set(['cpu', 'mainboard', 'ram', 'storage', 'psu', 'case-vo-may-tinh']);
+
+// Bảng màu nhận diện riêng cho từng khe linh kiện giúp giao diện sinh động và dễ quét mắt
+const SLOT_ACCENTS: Record<string, { bg: string; color: string; border: string }> = {
+  cpu: { bg: '#eef2ff', color: '#4f46e5', border: '#c7d2fe' },
+  mainboard: { bg: '#e0f2fe', color: '#0284c7', border: '#bae6fd' },
+  ram: { bg: '#f3e8ff', color: '#7c3aed', border: '#ddd6fe' },
+  vga: { bg: '#ffe4e6', color: '#e11d48', border: '#fecdd3' },
+  storage: { bg: '#fef3c7', color: '#d97706', border: '#fde68a' },
+  psu: { bg: '#d1fae5', color: '#059669', border: '#a7f3d0' },
+  'case-vo-may-tinh': { bg: '#f1f5f9', color: '#334155', border: '#cbd5e1' },
+  'tan-nhiet-cpu': { bg: '#cffafe', color: '#0891b2', border: '#a5f3fc' },
+};
 
 const QUICK_BUDGETS = [
   { label: '12tr', value: '12000000' },
@@ -91,6 +104,37 @@ function formatBudgetInput(raw: string): string {
   const digits = raw.replace(/\D/g, '');
   if (!digits) return '';
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+// Lấy nhanh 2-3 thông số nổi bật để hiển thị dưới tên linh kiện trong danh sách chọn
+function extractSpecHighlights(specs: Record<string, unknown> | undefined): string[] {
+  if (!specs) return [];
+  const preferredKeys = [
+    'socket',
+    'ram_type',
+    'type',
+    'capacity_gb',
+    'vram_gb',
+    'wattage',
+    'form_factor',
+    'tdp',
+    'speed_mhz',
+    'interface',
+  ];
+  const out: string[] = [];
+  for (const k of preferredKeys) {
+    const val = specs[k];
+    if (val !== undefined && val !== null && String(val).trim() !== '') {
+      if (k === 'vram_gb') out.push(`${val}GB VRAM`);
+      else if (k === 'capacity_gb') out.push(`${val}GB`);
+      else if (k === 'wattage') out.push(`${val}W`);
+      else if (k === 'tdp') out.push(`TDP ${val}W`);
+      else if (k === 'speed_mhz') out.push(`${val}MHz`);
+      else out.push(String(val));
+      if (out.length >= 3) break;
+    }
+  }
+  return out;
 }
 
 // Kiểm tra tổng quan tương thích & ước tính công suất điện cho cấu hình hiện tại
@@ -275,7 +319,7 @@ function filterCompatibleParts(
   return { items: filtered, reasons };
 }
 
-// Màn hình Tự Build PC thân thiện: hướng dẫn từng bước, thanh ngân sách, kiểm tra tương thích, nhờ AI góp ý & thanh mua nhanh ghim đáy
+// Màn hình Tự Build PC thiết kế mới: Hero dashboard tối gọn mắt, 8 khe linh kiện tinh gọn có màu nhận diện & lọc tương thích tức thì
 export default function PcBuilderScreen() {
   const navigation = useNavigation<BuilderNav>();
   const queryClient = useQueryClient();
@@ -421,7 +465,6 @@ export default function PcBuilderScreen() {
       void queryClient.invalidateQueries({ queryKey: ['cart-count'] });
       const ok = (data?.addedCount ?? 0) + (data?.updatedCount ?? 0);
       if (ok > 0) {
-        // Tự động làm mới cấu hình sau khi thêm cả bộ vào giỏ hàng thành công
         await clearAll();
         navigation.navigate('Cart');
       } else {
@@ -436,119 +479,111 @@ export default function PcBuilderScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      {/* Header */}
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <View style={styles.headerIconBadge}>
-            <Ionicons name="construct" size={17} color="#fff" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>Tự Build PC</Text>
-            <Text style={styles.headerSub}>Chọn từng món · Tự lọc linh kiện tương thích</Text>
-          </View>
-        </View>
-        {selectedEntries.length > 0 && (
-          <TouchableOpacity
-            style={styles.iconBtn}
-            onPress={() =>
-              Alert.alert('Làm mới cấu hình?', 'Xóa toàn bộ linh kiện đã chọn?', [
-                { text: 'Hủy', style: 'cancel' },
-                { text: 'Xóa hết', style: 'destructive', onPress: () => void clearAll() },
-              ])
-            }
-            accessibilityLabel="Xóa cấu hình"
-          >
-            <Ionicons name="trash-outline" size={17} color={colors.danger} />
-          </TouchableOpacity>
-        )}
-      </View>
+      <StatusBar barStyle="light-content" />
 
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        {/* Thẻ tổng quan cấu hình, tiến độ & ngân sách */}
-        <View style={styles.card}>
-          <View style={styles.totalRow}>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Hero Dashboard tối sang trọng — đồng bộ ngôn ngữ thiết kế với Trang chủ */}
+        <View style={styles.hero}>
+          <View style={styles.heroTopRow}>
+            <View style={styles.heroBrand}>
+              <View style={styles.heroLogoBox}>
+                <Ionicons name="hardware-chip" size={18} color="#fff" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.heroTitle}>Tự Build PC</Text>
+                <Text style={styles.heroSub}>Tự động lọc linh kiện tương thích theo cấu hình</Text>
+              </View>
+            </View>
+            {selectedEntries.length > 0 && (
+              <TouchableOpacity
+                style={styles.heroClearBtn}
+                onPress={() =>
+                  Alert.alert('Làm mới cấu hình?', 'Xóa toàn bộ linh kiện đã chọn?', [
+                    { text: 'Hủy', style: 'cancel' },
+                    { text: 'Xóa hết', style: 'destructive', onPress: () => void clearAll() },
+                  ])
+                }
+                accessibilityLabel="Xóa cấu hình"
+              >
+                <Ionicons name="trash-outline" size={16} color="#fca5a5" />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {/* Tổng giá trị cấu hình + Thanh tiến độ 8 khe linh kiện */}
+          <View style={styles.summaryRow}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.totalLabel}>
-                Cấu hình hiện tại · {selectedEntries.length}/{PC_SLOTS.length} khe ({totalUnits} món)
-              </Text>
-              <Text style={[styles.totalPrice, overBudget && { color: colors.danger }]}>
+              <Text style={styles.summaryCaption}>TỔNG CẤU HÌNH</Text>
+              <Text style={[styles.summaryPrice, overBudget && { color: '#fda4af' }]}>
                 {formatPrice(totalAmount)}
               </Text>
             </View>
-            {budgetNum ? (
-              <View style={[styles.budgetBadge, overBudget && styles.budgetBadgeOver]}>
-                <Text style={[styles.budgetBadgeText, overBudget && { color: colors.danger }]}>
-                  {overBudget
-                    ? `Vượt ${formatPrice(totalAmount - budgetNum)}`
-                    : `Còn ${formatPrice(budgetNum - totalAmount)}`}
-                </Text>
-              </View>
-            ) : null}
+            <View style={styles.progressBadge}>
+              <Text style={styles.progressBadgeNum}>
+                {selectedEntries.length}/{PC_SLOTS.length}
+              </Text>
+              <Text style={styles.progressBadgeLabel}>linh kiện</Text>
+            </View>
           </View>
 
-          {/* Thanh tiến độ ngân sách trực quan */}
-          {budgetNum ? (
-            <View style={styles.progressTrack}>
-              <View
-                style={[
-                  styles.progressFill,
-                  {
-                    width: `${Math.round(budgetRatio * 100)}%`,
-                    backgroundColor: overBudget ? colors.danger : colors.success,
-                  },
-                ]}
-              />
-            </View>
-          ) : null}
+          {/* 8 vạch tiến độ trực quan */}
+          <View style={styles.segmentTrack}>
+            {PC_SLOTS.map((s) => {
+              const filled = Boolean(parts[s.slug]);
+              return (
+                <View
+                  key={s.slug}
+                  style={[styles.segmentBar, filled && styles.segmentBarFilled]}
+                />
+              );
+            })}
+          </View>
 
-          {/* Dải tóm tắt tương thích & công suất ước tính */}
-          {selectedEntries.length > 0 ? (
-            <View
-              style={[
-                styles.healthBanner,
-                buildHealth.warnings.length > 0 && styles.healthBannerWarn,
-              ]}
-            >
-              <Ionicons
-                name={buildHealth.warnings.length > 0 ? 'warning-outline' : 'checkmark-circle'}
-                size={16}
-                color={buildHealth.warnings.length > 0 ? colors.warning : colors.sageText}
-              />
-              <Text
-                style={[
-                  styles.healthText,
-                  buildHealth.warnings.length > 0 && { color: colors.warning },
-                ]}
-              >
-                {buildHealth.warnings.length > 0
-                  ? buildHealth.warnings[0]
-                  : buildHealth.estimatedWatt
-                    ? `Tương thích tốt · Ước tính ~${buildHealth.estimatedWatt}W${
-                        buildHealth.recommendedPsu ? ` (nên dùng nguồn ≥ ${buildHealth.recommendedPsu}W)` : ''
-                      }`
-                    : 'Các linh kiện đã chọn tương thích tốt'}
-              </Text>
-            </View>
-          ) : null}
-
-          {/* Ngân sách mục tiêu với định dạng dễ đọc + 4 nút chọn nhanh gọn trên 1 hàng */}
-          <View style={styles.budgetSection}>
-            <View style={styles.budgetInputWrap}>
-              <Ionicons name="wallet-outline" size={16} color={colors.muted} />
+          {/* Hộp ngân sách mục tiêu gọn trên nền tối kính mờ */}
+          <View style={styles.budgetGlass}>
+            <View style={styles.budgetInputRow}>
+              <Ionicons name="wallet-outline" size={15} color="#94a3b8" />
               <TextInput
                 value={formatBudgetInput(budget)}
                 onChangeText={(t) => void setBudget(t.replace(/\D/g, ''))}
                 keyboardType="number-pad"
                 placeholder="Đặt ngân sách mục tiêu (VNĐ)"
-                placeholderTextColor={colors.mutedLight}
+                placeholderTextColor="#64748b"
                 style={styles.budgetInput}
               />
+              {budgetNum ? (
+                <View style={[styles.budgetChip, overBudget && styles.budgetChipOver]}>
+                  <Text style={[styles.budgetChipText, overBudget && { color: '#fecdd3' }]}>
+                    {overBudget
+                      ? `Vượt ${formatPrice(totalAmount - budgetNum)}`
+                      : `Còn ${formatPrice(budgetNum - totalAmount)}`}
+                  </Text>
+                </View>
+              ) : null}
               {budget.length > 0 ? (
                 <TouchableOpacity onPress={() => void setBudget('')}>
-                  <Ionicons name="close-circle" size={17} color={colors.mutedLight} />
+                  <Ionicons name="close-circle" size={16} color="#94a3b8" />
                 </TouchableOpacity>
               ) : null}
             </View>
+
+            {budgetNum ? (
+              <View style={styles.budgetProgressTrack}>
+                <View
+                  style={[
+                    styles.budgetProgressFill,
+                    {
+                      width: `${Math.round(budgetRatio * 100)}%`,
+                      backgroundColor: overBudget ? '#fb7185' : '#34d399',
+                    },
+                  ]}
+                />
+              </View>
+            ) : null}
 
             <View style={styles.presetRow}>
               {QUICK_BUDGETS.map((q) => {
@@ -559,250 +594,288 @@ export default function PcBuilderScreen() {
                     style={[styles.presetBtn, active && styles.presetBtnActive]}
                     onPress={() => void setBudget(active ? '' : q.value)}
                   >
-                    <Text style={[styles.presetText, active && { color: '#fff' }]}>{q.label}</Text>
+                    <Text style={[styles.presetText, active && styles.presetTextActive]}>
+                      {q.label}
+                    </Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
           </View>
 
-          {/* Gợi ý nhanh: Nhờ AI nhận xét cấu hình hoặc dẫn dắt bước chọn đầu tiên */}
+          {/* Trạng thái tương thích / Công suất / Nút nhờ AI nhận xét */}
           {selectedEntries.length > 0 ? (
-            <TouchableOpacity
-              style={styles.aiReviewBtn}
-              activeOpacity={0.85}
-              onPress={handleAskAiReview}
-            >
-              <Ionicons name="sparkles" size={15} color={colors.lavenderText} />
-              <Text style={styles.aiReviewBtnText}>Nhờ Trợ lý AI nhận xét cấu hình này</Text>
-              <Ionicons name="chevron-forward" size={15} color={colors.lavenderText} />
-            </TouchableOpacity>
+            <View style={styles.heroFooterRow}>
+              <View
+                style={[
+                  styles.healthPill,
+                  buildHealth.warnings.length > 0 && styles.healthPillWarn,
+                ]}
+              >
+                <Ionicons
+                  name={buildHealth.warnings.length > 0 ? 'warning' : 'checkmark-circle'}
+                  size={14}
+                  color={buildHealth.warnings.length > 0 ? '#fbbf24' : '#34d399'}
+                />
+                <Text style={styles.healthPillText} numberOfLines={2}>
+                  {buildHealth.warnings.length > 0
+                    ? buildHealth.warnings[0]
+                    : buildHealth.estimatedWatt
+                      ? `Tương thích tốt · ~${buildHealth.estimatedWatt}W (PSU ≥ ${buildHealth.recommendedPsu}W)`
+                      : 'Linh kiện đã chọn tương thích tốt'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.aiReviewPill}
+                activeOpacity={0.85}
+                onPress={handleAskAiReview}
+              >
+                <Ionicons name="sparkles" size={14} color="#fff" />
+                <Text style={styles.aiReviewPillText}>AI nhận xét</Text>
+              </TouchableOpacity>
+            </View>
           ) : (
-            <View style={styles.guideBox}>
-              <Ionicons name="bulb-outline" size={16} color={colors.lavenderText} />
+            <View style={styles.guideRow}>
+              <Ionicons name="sparkles-outline" size={14} color="#a5b4fc" />
               <Text style={styles.guideText}>
-                Mẹo cho người mới: Bắt đầu từ <Text style={{ fontWeight: '800' }}>CPU</Text>, hệ
-                thống sẽ tự động lọc Mainboard, RAM và Nguồn tương thích cho bạn.
+                Mẹo: Chọn <Text style={{ fontWeight: '800', color: '#fff' }}>CPU</Text> trước để tự
+                động lọc Mainboard, RAM & Nguồn khớp chuẩn.
               </Text>
             </View>
           )}
         </View>
 
-        {/* 8 Khe linh kiện kèm icon, nhãn Cần thiết / Tùy chọn & gợi ý bước tiếp theo */}
-        <View style={{ gap: 10 }}>
-          {PC_SLOTS.map((slot, index) => {
-            const selected = parts[slot.slug];
-            const qty = getPartQuantity(selected);
-            const isEssential = ESSENTIAL_SLOTS.has(slot.slug);
-            const isRecommendedNext = !selected && nextRecommendedSlot?.slug === slot.slug;
-            const maxStock =
-              typeof selected?.quantity === 'number' && selected.quantity > 0
-                ? selected.quantity
-                : 99;
+        {/* Danh sách 8 khe linh kiện nhỏ gọn, trực quan, không còn khung nét đứt thô */}
+        <View style={styles.slotsSection}>
+          <View style={styles.slotsHeaderRow}>
+            <Text style={styles.slotsSectionTitle}>Danh sách linh kiện</Text>
+            <Text style={styles.slotsSectionMeta}>
+              {selectedEntries.length > 0 ? `${totalUnits} sản phẩm` : '8 hạng mục'}
+            </Text>
+          </View>
 
-            return (
-              <View
-                key={slot.slug}
-                style={[
-                  styles.slotCard,
-                  isRecommendedNext && styles.slotCardHighlight,
-                  selected && styles.slotCardSelected,
-                ]}
-              >
-                <View style={styles.slotHeader}>
-                  <View style={styles.slotTitleLeft}>
+          <View style={styles.slotsList}>
+            {PC_SLOTS.map((slot, index) => {
+              const selected = parts[slot.slug];
+              const qty = getPartQuantity(selected);
+              const isEssential = ESSENTIAL_SLOTS.has(slot.slug);
+              const isRecommendedNext = !selected && nextRecommendedSlot?.slug === slot.slug;
+              const accent = SLOT_ACCENTS[slot.slug] ?? {
+                bg: colors.surfaceMuted,
+                color: colors.inkSoft,
+                border: colors.border,
+              };
+              const maxStock =
+                typeof selected?.quantity === 'number' && selected.quantity > 0
+                  ? selected.quantity
+                  : 99;
+
+              if (!selected) {
+                return (
+                  <TouchableOpacity
+                    key={slot.slug}
+                    activeOpacity={0.82}
+                    onPress={() => handleOpenPicker(slot)}
+                    style={[
+                      styles.emptySlotRow,
+                      isRecommendedNext && styles.emptySlotRowHighlight,
+                    ]}
+                  >
                     <View
                       style={[
-                        styles.slotIconCircle,
-                        selected && styles.slotIconSelected,
-                        isRecommendedNext && styles.slotIconHighlight,
+                        styles.slotIconBox,
+                        { backgroundColor: accent.bg, borderColor: accent.border },
                       ]}
                     >
                       <Ionicons
-                        name={
-                          selected
-                            ? 'checkmark'
-                            : (slot.icon as keyof typeof Ionicons.glyphMap)
-                        }
-                        size={16}
-                        color={
-                          selected
-                            ? colors.sageText
-                            : isRecommendedNext
-                              ? colors.lavenderText
-                              : colors.inkSoft
-                        }
+                        name={slot.icon as keyof typeof Ionicons.glyphMap}
+                        size={19}
+                        color={accent.color}
                       />
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <View style={styles.slotLabelRow}>
-                        <Text style={styles.slotLabel} numberOfLines={1}>
-                          {index + 1}. {slot.label}
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <View style={styles.slotNameLine}>
+                        <Text style={styles.slotName} numberOfLines={1}>
+                          {slot.shortLabel}
                         </Text>
-                      </View>
-                      <View style={styles.slotSubRow}>
-                        <View
-                          style={[
-                            styles.reqBadge,
-                            isEssential ? styles.reqBadgeEssential : styles.reqBadgeOptional,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.reqBadgeText,
-                              isEssential
-                                ? styles.reqBadgeTextEssential
-                                : styles.reqBadgeTextOptional,
-                            ]}
-                          >
-                            {isEssential ? 'Cần thiết' : 'Tùy chọn'}
-                          </Text>
-                        </View>
-                        {isRecommendedNext ? (
-                          <Text style={styles.nextStepTag}>· Gợi ý chọn tiếp</Text>
-                        ) : !selected ? (
-                          <Text style={styles.slotHint} numberOfLines={1}>
-                            · {slot.hint}
-                          </Text>
+                        <Text style={styles.slotStepDot}>· #{index + 1}</Text>
+                        {isEssential ? (
+                          <View style={styles.reqDotBadge}>
+                            <Text style={styles.reqDotText}>Cần thiết</Text>
+                          </View>
                         ) : null}
                       </View>
+                      <Text
+                        style={[
+                          styles.slotDesc,
+                          isRecommendedNext && { color: '#4f46e5', fontWeight: '600' },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {isRecommendedNext ? `Gợi ý chọn bước này · ${slot.hint}` : slot.hint}
+                      </Text>
                     </View>
-                  </View>
+                    <View
+                      style={[
+                        styles.pickChip,
+                        isRecommendedNext && styles.pickChipHighlight,
+                      ]}
+                    >
+                      <Ionicons
+                        name="add"
+                        size={15}
+                        color={isRecommendedNext ? '#fff' : colors.ink}
+                      />
+                      <Text
+                        style={[
+                          styles.pickChipText,
+                          isRecommendedNext && { color: '#fff' },
+                        ]}
+                      >
+                        Chọn
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              }
 
-                  {selected ? (
+              const specTags = extractSpecHighlights(selected.specifications);
+              return (
+                <View
+                  key={slot.slug}
+                  style={[styles.filledSlotCard, { borderLeftColor: accent.color }]}
+                >
+                  <View style={styles.filledSlotTop}>
+                    <View style={[styles.slotTagPill, { backgroundColor: accent.bg }]}>
+                      <Ionicons
+                        name={slot.icon as keyof typeof Ionicons.glyphMap}
+                        size={12}
+                        color={accent.color}
+                      />
+                      <Text style={[styles.slotTagText, { color: accent.color }]}>
+                        {slot.shortLabel}
+                      </Text>
+                    </View>
                     <View style={styles.slotHeaderActions}>
                       <TouchableOpacity
                         style={styles.changePill}
                         onPress={() => handleOpenPicker(slot)}
                       >
+                        <Ionicons name="swap-horizontal" size={12} color="#4f46e5" />
                         <Text style={styles.changeLink}>Đổi</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity onPress={() => void removePart(slot.slug)}>
-                        <Ionicons name="close-circle" size={19} color={colors.mutedLight} />
+                      <TouchableOpacity
+                        style={styles.removeIconBtn}
+                        onPress={() => void removePart(slot.slug)}
+                      >
+                        <Ionicons name="close" size={15} color={colors.muted} />
                       </TouchableOpacity>
                     </View>
-                  ) : null}
-                </View>
+                  </View>
 
-                {selected ? (
-                  <View style={styles.partContent}>
-                    <TouchableOpacity
-                      style={styles.partRow}
-                      activeOpacity={0.85}
-                      onPress={() => navigation.navigate('ListingDetail', { listingId: selected.id })}
-                    >
-                      {selected.primaryImageUrl ? (
-                        <Image source={{ uri: selected.primaryImageUrl }} style={styles.partImg} />
-                      ) : (
-                        <View style={[styles.partImg, styles.imgFallback]}>
-                          <Ionicons name="hardware-chip-outline" size={20} color={colors.mutedLight} />
+                  <TouchableOpacity
+                    style={styles.partRow}
+                    activeOpacity={0.85}
+                    onPress={() => navigation.navigate('ListingDetail', { listingId: selected.id })}
+                  >
+                    {selected.primaryImageUrl ? (
+                      <Image source={{ uri: selected.primaryImageUrl }} style={styles.partImg} />
+                    ) : (
+                      <View style={[styles.partImg, styles.imgFallback]}>
+                        <Ionicons name="hardware-chip-outline" size={20} color={colors.mutedLight} />
+                      </View>
+                    )}
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Text style={styles.partTitle} numberOfLines={2}>
+                        {selected.title}
+                      </Text>
+                      {specTags.length > 0 ? (
+                        <View style={styles.specChipRow}>
+                          {specTags.map((tag) => (
+                            <View key={tag} style={styles.specMiniChip}>
+                              <Text style={styles.specMiniChipText}>{tag}</Text>
+                            </View>
+                          ))}
                         </View>
-                      )}
-                      <View style={{ flex: 1, gap: 3 }}>
-                        <Text style={styles.partTitle} numberOfLines={2}>
-                          {selected.title}
-                        </Text>
+                      ) : null}
+                      <View style={styles.partBottomLine}>
                         <Text style={styles.partPrice}>
                           {formatPrice(selected.price * qty)}
-                          {qty > 1 ? ` (${formatPrice(selected.price)} × ${qty})` : ''}
                         </Text>
-                        {selected.sellerName ? (
-                          <Text style={styles.partMeta} numberOfLines={1}>
-                            {selected.sellerName}
-                            {selected.city ? ` · ${selected.city}` : ''}
-                          </Text>
-                        ) : null}
-                      </View>
-                    </TouchableOpacity>
-
-                    {/* Bộ chọn số lượng (- 1 +) cho từng khe linh kiện */}
-                    <View style={styles.qtyRow}>
-                      <Text style={styles.qtyLabel}>Số lượng</Text>
-                      <View style={styles.qtyStepper}>
-                        <TouchableOpacity
-                          style={[styles.qtyBtn, qty <= 1 && { opacity: 0.35 }]}
-                          disabled={qty <= 1}
-                          onPress={() => void setPartQuantity(slot.slug, qty - 1)}
-                        >
-                          <Ionicons name="remove" size={15} color={colors.ink} />
-                        </TouchableOpacity>
-                        <Text style={styles.qtyValue}>{qty}</Text>
-                        <TouchableOpacity
-                          style={[styles.qtyBtn, qty >= maxStock && { opacity: 0.35 }]}
-                          disabled={qty >= maxStock}
-                          onPress={() => void setPartQuantity(slot.slug, qty + 1)}
-                        >
-                          <Ionicons name="add" size={15} color={colors.ink} />
-                        </TouchableOpacity>
+                        <View style={styles.qtyStepper}>
+                          <TouchableOpacity
+                            style={[styles.qtyBtn, qty <= 1 && { opacity: 0.35 }]}
+                            disabled={qty <= 1}
+                            onPress={() => void setPartQuantity(slot.slug, qty - 1)}
+                          >
+                            <Ionicons name="remove" size={13} color={colors.ink} />
+                          </TouchableOpacity>
+                          <Text style={styles.qtyValue}>{qty}</Text>
+                          <TouchableOpacity
+                            style={[styles.qtyBtn, qty >= maxStock && { opacity: 0.35 }]}
+                            disabled={qty >= maxStock}
+                            onPress={() => void setPartQuantity(slot.slug, qty + 1)}
+                          >
+                            <Ionicons name="add" size={13} color={colors.ink} />
+                          </TouchableOpacity>
+                        </View>
                       </View>
                     </View>
-                  </View>
-                ) : (
-                  <TouchableOpacity
-                    style={[styles.pickBtn, isRecommendedNext && styles.pickBtnHighlight]}
-                    activeOpacity={0.82}
-                    onPress={() => handleOpenPicker(slot)}
-                  >
-                    <Ionicons
-                      name="add-circle"
-                      size={17}
-                      color={isRecommendedNext ? colors.lavenderText : colors.inkSoft}
-                    />
-                    <Text
-                      style={[
-                        styles.pickBtnText,
-                        isRecommendedNext && { color: colors.lavenderText },
-                      ]}
-                    >
-                      Chọn {slot.shortLabel}
-                    </Text>
                   </TouchableOpacity>
-                )}
-              </View>
-            );
-          })}
+                </View>
+              );
+            })}
+          </View>
         </View>
       </ScrollView>
 
-      {/* Thanh tổng tiền & Thêm cả bộ vào giỏ ghim ở đáy (chừa bên phải cho nút nổi ✨ AI) */}
+      {/* Thanh tổng tiền & Thêm cả bộ vào giỏ nền tối ghim ở đáy (chừa bên phải cho nút nổi ✨ AI) */}
       {selectedEntries.length > 0 && (
         <View style={styles.stickyCheckoutBar}>
           <View style={{ flex: 1 }}>
             <Text style={styles.stickyLabel}>
               {selectedEntries.length} khe · {totalUnits} món
             </Text>
-            <Text style={[styles.stickyPrice, overBudget && { color: colors.danger }]} numberOfLines={1}>
+            <Text
+              style={[styles.stickyPrice, overBudget && { color: '#fda4af' }]}
+              numberOfLines={1}
+            >
               {formatPrice(totalAmount)}
             </Text>
           </View>
           <TouchableOpacity
-            style={[styles.stickyCartBtn, addingToCart && { opacity: 0.55 }]}
+            style={[styles.stickyCartBtn, addingToCart && { opacity: 0.6 }]}
             disabled={addingToCart}
             onPress={() => void handleAddFullBuildToCart()}
           >
-            <Ionicons name="cart-outline" size={16} color="#fff" />
+            <Ionicons name="cart" size={15} color="#fff" />
             <Text style={styles.stickyCartBtnText}>
-              {addingToCart ? 'Đang thêm...' : 'Thêm vào giỏ'}
+              {addingToCart ? 'Đang thêm...' : 'Thêm giỏ'}
             </Text>
           </TouchableOpacity>
         </View>
       )}
 
-      {/* Part Picker Modal with Live Auto-Compatibility Filter + Price Sort */}
+      {/* Part Picker Modal với thanh tìm kiếm, sắp xếp giá & lọc tự động tương thích */}
       <Modal
         visible={Boolean(pickingSlot)}
         animationType="slide"
         onRequestClose={() => setPickingSlot(null)}
       >
-        <SafeAreaView style={styles.safe}>
+        <SafeAreaView style={styles.modalSafe} edges={['top', 'bottom']}>
           <View style={styles.modalTopBar}>
             <TouchableOpacity style={styles.modalCloseBtn} onPress={() => setPickingSlot(null)}>
-              <Ionicons name="close" size={20} color={colors.ink} />
+              <Ionicons name="close" size={19} color="#fff" />
             </TouchableOpacity>
-            <Text style={styles.modalTitle} numberOfLines={1}>
-              Chọn {pickingSlot?.label}
-            </Text>
-            <View style={{ width: 36 }} />
+            <View style={{ flex: 1, alignItems: 'center' }}>
+              <Text style={styles.modalTitle} numberOfLines={1}>
+                Chọn {pickingSlot?.shortLabel}
+              </Text>
+              <Text style={styles.modalSub} numberOfLines={1}>
+                {pickingSlot?.hint}
+              </Text>
+            </View>
+            <View style={{ width: 34 }} />
           </View>
 
           <View style={styles.pickerSearchWrap}>
@@ -883,6 +956,7 @@ export default function PcBuilderScreen() {
               contentContainerStyle={styles.pickerList}
               ListEmptyComponent={
                 <View style={styles.center}>
+                  <Ionicons name="hardware-chip-outline" size={38} color={colors.mutedLight} />
                   <Text style={styles.emptyText}>
                     {onlyCompatible && compatResult.reasons.length > 0
                       ? 'Không có linh kiện tương thích khớp điều kiện. Bấm "Xem tất cả" để mở rộng.'
@@ -895,22 +969,33 @@ export default function PcBuilderScreen() {
                   item.primaryImageUrl ||
                   item.images?.find((i) => i.isPrimary)?.url ||
                   item.images?.[0]?.url;
+                const specs = extractSpecHighlights(item.specifications);
                 return (
                   <TouchableOpacity
                     style={styles.candidateCard}
+                    activeOpacity={0.82}
                     onPress={() => void handleSelectCandidate(item)}
                   >
                     {img ? (
-                      <Image source={{ uri: img }} style={styles.partImg} />
+                      <Image source={{ uri: img }} style={styles.candidateImg} />
                     ) : (
-                      <View style={[styles.partImg, styles.imgFallback]}>
-                        <Ionicons name="cube-outline" size={20} color={colors.mutedLight} />
+                      <View style={[styles.candidateImg, styles.imgFallback]}>
+                        <Ionicons name="cube-outline" size={22} color={colors.mutedLight} />
                       </View>
                     )}
-                    <View style={{ flex: 1, gap: 3 }}>
+                    <View style={{ flex: 1, gap: 4 }}>
                       <Text style={styles.partTitle} numberOfLines={2}>
                         {item.title}
                       </Text>
+                      {specs.length > 0 ? (
+                        <View style={styles.specChipRow}>
+                          {specs.map((tag) => (
+                            <View key={tag} style={styles.specMiniChip}>
+                              <Text style={styles.specMiniChipText}>{tag}</Text>
+                            </View>
+                          ))}
+                        </View>
+                      ) : null}
                       <Text style={styles.partPrice}>{formatPrice(item.price)}</Text>
                       <Text style={styles.partMeta}>
                         {conditionLabel(item.itemCondition)}
@@ -918,7 +1003,9 @@ export default function PcBuilderScreen() {
                         {item.quantity && item.quantity > 1 ? ` · Còn ${item.quantity}` : ''}
                       </Text>
                     </View>
-                    <Ionicons name="add-circle" size={24} color={colors.primary} />
+                    <View style={styles.candidateAddBtn}>
+                      <Ionicons name="add" size={18} color="#fff" />
+                    </View>
                   </TouchableOpacity>
                 );
               }}
@@ -931,235 +1018,320 @@ export default function PcBuilderScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  header: {
+  safe: { flex: 1, backgroundColor: '#0f172a' },
+  modalSafe: { flex: 1, backgroundColor: colors.bg },
+  scroll: {
+    backgroundColor: colors.bg,
+    paddingBottom: 112,
+    flexGrow: 1,
+  },
+  hero: {
+    backgroundColor: '#0f172a',
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 18,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    gap: 12,
+  },
+  heroTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderColor: colors.border,
+    gap: 10,
   },
-  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
-  headerIconBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    backgroundColor: colors.primary,
+  heroBrand: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
+  heroLogoBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#4f46e5',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitle: { fontSize: 16.5, fontWeight: '800', color: colors.ink },
-  headerSub: { fontSize: 11, color: colors.muted, marginTop: 1 },
-  iconBtn: {
+  heroTitle: { fontSize: 17, fontWeight: '800', color: '#fff', letterSpacing: -0.2 },
+  heroSub: { fontSize: 11.5, color: '#94a3b8', marginTop: 1 },
+  heroClearBtn: {
     width: 36,
     height: 36,
     borderRadius: radius.full,
+    backgroundColor: 'rgba(248,113,113,0.14)',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'rgba(248,113,113,0.28)',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.bg,
   },
-  scroll: { padding: 14, gap: 12, paddingBottom: 112 },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 14,
-    gap: 11,
-    elevation: 1,
-  },
-  totalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  totalLabel: { fontSize: 12, color: colors.muted, fontWeight: '600' },
-  totalPrice: { fontSize: 22, fontWeight: '900', color: colors.ink, marginTop: 2 },
-  budgetBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: radius.full,
-    backgroundColor: colors.sageBg,
-  },
-  budgetBadgeOver: { backgroundColor: colors.dangerBg },
-  budgetBadgeText: { fontSize: 11, fontWeight: '700', color: colors.sageText },
-  progressTrack: {
-    height: 6,
-    borderRadius: radius.full,
-    backgroundColor: colors.surfaceMuted,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: radius.full,
-  },
-  healthBanner: {
+  summaryRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    backgroundColor: colors.sageBg,
-    borderRadius: radius.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginTop: 2,
   },
-  healthBannerWarn: {
-    backgroundColor: colors.warningBg,
+  summaryCaption: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#94a3b8',
+    letterSpacing: 0.7,
+  },
+  summaryPrice: {
+    fontSize: 26,
+    fontWeight: '900',
+    color: '#ffffff',
+    letterSpacing: -0.5,
+    marginTop: 2,
+  },
+  progressBadge: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 4,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: radius.full,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
     borderWidth: 1,
-    borderColor: colors.warningBorder,
+    borderColor: 'rgba(255,255,255,0.12)',
   },
-  healthText: { flex: 1, fontSize: 12, fontWeight: '600', color: colors.sageText, lineHeight: 17 },
-  budgetSection: { gap: 8 },
-  budgetInputWrap: {
+  progressBadgeNum: { fontSize: 13.5, fontWeight: '800', color: '#a5b4fc' },
+  progressBadgeLabel: { fontSize: 11, fontWeight: '600', color: '#cbd5e1' },
+  segmentTrack: { flexDirection: 'row', gap: 4 },
+  segmentBar: {
+    flex: 1,
+    height: 4,
+    borderRadius: radius.full,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+  },
+  segmentBarFilled: { backgroundColor: '#6366f1' },
+  budgetGlass: {
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    padding: 11,
+    gap: 9,
+  },
+  budgetInputRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    backgroundColor: colors.bg,
   },
   budgetInput: {
     flex: 1,
     fontSize: 13.5,
-    color: colors.ink,
+    color: '#fff',
     fontWeight: '600',
+    paddingVertical: 2,
   },
-  presetRow: { flexDirection: 'row', gap: 7 },
+  budgetChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radius.full,
+    backgroundColor: 'rgba(52,211,153,0.16)',
+  },
+  budgetChipOver: { backgroundColor: 'rgba(251,113,133,0.2)' },
+  budgetChipText: { fontSize: 10.5, fontWeight: '700', color: '#6ee7b7' },
+  budgetProgressTrack: {
+    height: 4,
+    borderRadius: radius.full,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    overflow: 'hidden',
+  },
+  budgetProgressFill: { height: '100%', borderRadius: radius.full },
+  presetRow: { flexDirection: 'row', gap: 6 },
   presetBtn: {
     flex: 1,
-    paddingVertical: 7,
+    paddingVertical: 6,
     borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
+    backgroundColor: 'rgba(255,255,255,0.08)',
     alignItems: 'center',
   },
-  presetBtnActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  presetText: { fontSize: 12, fontWeight: '700', color: colors.inkSoft },
-  aiReviewBtn: {
+  presetBtnActive: { backgroundColor: '#4f46e5' },
+  presetText: { fontSize: 11.5, fontWeight: '700', color: '#cbd5e1' },
+  presetTextActive: { color: '#fff' },
+  heroFooterRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: colors.lavenderBg,
-    borderWidth: 1,
-    borderColor: colors.lavenderBorder,
-    borderRadius: radius.md,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-  },
-  aiReviewBtnText: { fontSize: 12.5, fontWeight: '700', color: colors.lavenderText },
-  guideBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
     gap: 8,
-    backgroundColor: colors.lavenderBg,
-    borderRadius: radius.md,
-    paddingHorizontal: 11,
+  },
+  healthPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(52,211,153,0.12)',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  healthPillWarn: {
+    backgroundColor: 'rgba(251,191,36,0.14)',
+  },
+  healthPillText: { flex: 1, fontSize: 11.5, fontWeight: '600', color: '#e2e8f0', lineHeight: 16 },
+  aiReviewPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#4f46e5',
+    borderRadius: 12,
+    paddingHorizontal: 12,
     paddingVertical: 9,
   },
-  guideText: { flex: 1, fontSize: 12, color: colors.lavenderText, lineHeight: 17 },
-  slotCard: {
+  aiReviewPillText: { fontSize: 12, fontWeight: '800', color: '#fff' },
+  guideRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 4,
+  },
+  guideText: { flex: 1, fontSize: 11.5, color: '#cbd5e1', lineHeight: 16 },
+
+  slotsSection: { padding: 14, gap: 10 },
+  slotsHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 2,
+  },
+  slotsSectionTitle: { fontSize: 15, fontWeight: '800', color: colors.ink },
+  slotsSectionMeta: { fontSize: 12, fontWeight: '600', color: colors.muted },
+  slotsList: { gap: 9 },
+
+  emptySlotRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.border,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    elevation: 1,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+  },
+  emptySlotRowHighlight: {
+    borderColor: '#a5b4fc',
+    backgroundColor: '#fafaff',
+    elevation: 2,
+  },
+  slotIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  slotNameLine: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  slotName: { fontSize: 14, fontWeight: '800', color: colors.ink },
+  slotStepDot: { fontSize: 11, fontWeight: '600', color: colors.mutedLight },
+  reqDotBadge: {
+    backgroundColor: '#f1f5f9',
+    borderRadius: radius.full,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+  },
+  reqDotText: { fontSize: 9.5, fontWeight: '700', color: colors.inkSoft },
+  slotDesc: { fontSize: 11.5, color: colors.muted },
+  pickChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: radius.full,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  pickChipHighlight: {
+    backgroundColor: '#4f46e5',
+    borderColor: '#4f46e5',
+  },
+  pickChipText: { fontSize: 12, fontWeight: '800', color: colors.ink },
+
+  filledSlotCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderLeftWidth: 4,
     padding: 12,
-    gap: 10,
+    gap: 9,
+    elevation: 2,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
   },
-  slotCardHighlight: {
-    borderColor: colors.lavenderBorder,
-    backgroundColor: '#fdfcff',
+  filledSlotTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
   },
-  slotCardSelected: {
-    borderColor: '#cbd5e1',
+  slotTagPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 3.5,
+    borderRadius: radius.full,
   },
-  slotHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  slotTitleLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
-  slotIconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+  slotTagText: { fontSize: 11, fontWeight: '800' },
+  slotHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  changePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: radius.full,
+    backgroundColor: '#eef2ff',
+  },
+  changeLink: { fontSize: 11.5, fontWeight: '700', color: '#4f46e5' },
+  removeIconBtn: {
+    width: 26,
+    height: 26,
+    borderRadius: radius.full,
     backgroundColor: colors.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  slotIconSelected: {
-    backgroundColor: colors.sageBg,
-  },
-  slotIconHighlight: {
-    backgroundColor: colors.lavenderBg,
-  },
-  slotLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  slotLabel: { fontSize: 13.5, fontWeight: '800', color: colors.ink, flexShrink: 1 },
-  slotSubRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
-  reqBadge: {
-    borderRadius: radius.full,
-    paddingHorizontal: 7,
-    paddingVertical: 1.5,
-  },
-  reqBadgeEssential: { backgroundColor: colors.surfaceMuted },
-  reqBadgeOptional: { backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border },
-  reqBadgeText: { fontSize: 10, fontWeight: '700' },
-  reqBadgeTextEssential: { color: colors.inkSoft },
-  reqBadgeTextOptional: { color: colors.muted },
-  nextStepTag: { fontSize: 11, fontWeight: '700', color: colors.lavenderText },
-  slotHint: { fontSize: 11, color: colors.muted, flexShrink: 1 },
-  slotHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  changePill: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: radius.full,
-    backgroundColor: colors.lavenderBg,
-  },
-  changeLink: { fontSize: 11.5, fontWeight: '700', color: colors.lavenderText },
-  partContent: { gap: 10 },
-  partRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  partImg: { width: 54, height: 54, borderRadius: radius.sm, backgroundColor: colors.surfaceMuted },
+  partRow: { flexDirection: 'row', alignItems: 'center', gap: 11 },
+  partImg: { width: 60, height: 60, borderRadius: 12, backgroundColor: colors.surfaceMuted },
   imgFallback: { alignItems: 'center', justifyContent: 'center' },
-  partTitle: { fontSize: 13, fontWeight: '700', color: colors.ink },
-  partPrice: { fontSize: 13, fontWeight: '800', color: colors.danger },
-  partMeta: { fontSize: 11, color: colors.muted },
-  qtyRow: {
+  partTitle: { fontSize: 13.5, fontWeight: '700', color: colors.ink, lineHeight: 18 },
+  specChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  specMiniChip: {
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  specMiniChipText: { fontSize: 10, fontWeight: '700', color: colors.inkSoft },
+  partBottomLine: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderTopWidth: 1,
-    borderColor: colors.surfaceMuted,
-    paddingTop: 8,
+    marginTop: 2,
   },
-  qtyLabel: { fontSize: 12, fontWeight: '600', color: colors.muted },
+  partPrice: { fontSize: 14, fontWeight: '900', color: colors.danger },
+  partMeta: { fontSize: 11, color: colors.muted },
   qtyStepper: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.sm,
+    borderRadius: radius.full,
     backgroundColor: colors.surfaceMuted,
   },
-  qtyBtn: { paddingHorizontal: 10, paddingVertical: 5 },
-  qtyValue: { minWidth: 26, textAlign: 'center', fontSize: 13, fontWeight: '800', color: colors.ink },
-  pickBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.borderStrong,
-    borderRadius: radius.md,
-    paddingVertical: 10,
-    backgroundColor: colors.bg,
-  },
-  pickBtnHighlight: {
-    borderColor: colors.lavenderBorder,
-    backgroundColor: colors.lavenderBg,
-    borderStyle: 'solid',
-  },
-  pickBtnText: { fontSize: 12.5, fontWeight: '700', color: colors.inkSoft },
+  qtyBtn: { paddingHorizontal: 8, paddingVertical: 4 },
+  qtyValue: { minWidth: 22, textAlign: 'center', fontSize: 12.5, fontWeight: '800', color: colors.ink },
+
   stickyCheckoutBar: {
     position: 'absolute',
     left: 14,
@@ -1168,49 +1340,47 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    elevation: 5,
+    backgroundColor: '#0f172a',
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    elevation: 6,
     shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.14,
-    shadowRadius: 8,
+    shadowOpacity: 0.28,
+    shadowRadius: 10,
   },
-  stickyLabel: { fontSize: 10.5, fontWeight: '600', color: colors.muted },
-  stickyPrice: { fontSize: 14.5, fontWeight: '900', color: colors.ink },
+  stickyLabel: { fontSize: 10.5, fontWeight: '600', color: '#94a3b8' },
+  stickyPrice: { fontSize: 15, fontWeight: '900', color: '#ffffff' },
   stickyCartBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: colors.primary,
-    borderRadius: radius.md,
-    paddingHorizontal: 12,
+    backgroundColor: '#4f46e5',
+    borderRadius: 12,
+    paddingHorizontal: 13,
     paddingVertical: 9,
   },
-  stickyCartBtnText: { fontSize: 12, fontWeight: '700', color: '#fff' },
+  stickyCartBtnText: { fontSize: 12.5, fontWeight: '800', color: '#fff' },
+
   modalTopBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 14,
-    paddingVertical: 11,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderColor: colors.border,
+    paddingVertical: 12,
+    backgroundColor: '#0f172a',
   },
   modalCloseBtn: {
-    width: 36,
-    height: 36,
+    width: 34,
+    height: 34,
     borderRadius: radius.full,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  modalTitle: { fontSize: 15.5, fontWeight: '800', color: colors.ink, flex: 1, textAlign: 'center' },
+  modalTitle: { fontSize: 15.5, fontWeight: '800', color: '#fff' },
+  modalSub: { fontSize: 11, color: '#94a3b8', marginTop: 1 },
   pickerSearchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1222,7 +1392,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.md,
+    borderRadius: 14,
   },
   pickerSearchInput: { flex: 1, fontSize: 14, color: colors.ink },
   sortRow: {
@@ -1240,10 +1410,10 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   sortPillActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
+    backgroundColor: '#0f172a',
+    borderColor: '#0f172a',
   },
-  sortPillText: { fontSize: 12, fontWeight: '600', color: colors.inkSoft },
+  sortPillText: { fontSize: 12, fontWeight: '700', color: colors.inkSoft },
   compatFilterBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1252,16 +1422,16 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     paddingHorizontal: 11,
     paddingVertical: 8,
-    borderRadius: radius.md,
+    borderRadius: 12,
     backgroundColor: colors.sageBg,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#bbf7d0',
   },
   compatFilterText: { flex: 1, fontSize: 12, fontWeight: '600', color: colors.sageText },
   compatToggleBtn: {
     paddingHorizontal: 9,
     paddingVertical: 5,
-    borderRadius: radius.sm,
+    borderRadius: 8,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
@@ -1271,13 +1441,23 @@ const styles = StyleSheet.create({
   candidateCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 11,
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.border,
     padding: 10,
+    elevation: 1,
   },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 36 },
+  candidateImg: { width: 64, height: 64, borderRadius: 12, backgroundColor: colors.surfaceMuted },
+  candidateAddBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.full,
+    backgroundColor: '#4f46e5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 36, gap: 10 },
   emptyText: { fontSize: 13, color: colors.muted, textAlign: 'center', lineHeight: 19 },
 });

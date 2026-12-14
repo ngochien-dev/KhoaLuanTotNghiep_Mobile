@@ -4,9 +4,9 @@ import {
   Alert,
   FlatList,
   Image,
-  Modal,
   RefreshControl,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -22,6 +22,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { communityApi, type CommunityChannel, type CommunityPost } from '../services/api';
 import { useAuthStore } from '../stores/authStore';
 import type { MainTabParamList, RootStackParamList } from '../navigation/types';
+import CommunityPostModal, { type CommunityPostSubmitValues } from '../components/CommunityPostModal';
 import { colors, radius } from '../theme';
 import { extractErrorMessage, formatDateTime, formatPrice } from '../utils/format';
 
@@ -40,7 +41,6 @@ const AVATAR_TONES = [
   { bg: '#fce7f3', text: '#9d174d' },
 ];
 
-// Chọn màu nền avatar dịu mắt theo tên tác giả để bài viết dễ nhận diện hơn
 function getAvatarTone(name: string) {
   let sum = 0;
   for (let i = 0; i < name.length; i += 1) {
@@ -49,7 +49,6 @@ function getAvatarTone(name: string) {
   return AVATAR_TONES[sum % AVATAR_TONES.length];
 }
 
-// Chọn icon đại diện thân thiện cho từng kênh thảo luận
 function getChannelIcon(ch: CommunityChannel): keyof typeof Ionicons.glyphMap {
   const key = `${ch.slug} ${ch.name}`.toLowerCase();
   if (key.includes('build') || key.includes('cau-hinh') || key.includes('cấu hình')) {
@@ -61,12 +60,8 @@ function getChannelIcon(ch: CommunityChannel): keyof typeof Ionicons.glyphMap {
   if (key.includes('hoi') || key.includes('hỏi') || key.includes('tu-van') || key.includes('tư vấn')) {
     return 'help-circle-outline';
   }
-  if (key.includes('laptop')) {
-    return 'laptop-outline';
-  }
-  if (key.includes('game') || key.includes('gaming')) {
-    return 'game-controller-outline';
-  }
+  if (key.includes('laptop')) return 'laptop-outline';
+  if (key.includes('game') || key.includes('gaming')) return 'game-controller-outline';
   return 'chatbubble-ellipses-outline';
 }
 
@@ -84,11 +79,8 @@ export default function CommunityScreen() {
   const [page, setPage] = useState(0);
 
   const [composeOpen, setComposeOpen] = useState(false);
-  const [composeChannelId, setComposeChannelId] = useState('');
-  const [composeTitle, setComposeTitle] = useState('');
-  const [composeContent, setComposeContent] = useState('');
+  const [editingPost, setEditingPost] = useState<CommunityPost | null>(null);
 
-  // Quay về trang 1 khi đổi kênh, từ khóa hoặc cách sắp xếp
   useEffect(() => {
     setPage(0);
   }, [selectedChannelId, keyword, sort]);
@@ -119,24 +111,40 @@ export default function CommunityScreen() {
     },
   });
 
-  const createMutation = useMutation({
-    mutationFn: () =>
-      communityApi.createPost({
-        channelId: composeChannelId,
-        title: composeTitle.trim(),
-        content: composeContent.trim(),
-      }),
+  const savePostMutation = useMutation({
+    mutationFn: async (values: CommunityPostSubmitValues) => {
+      if (editingPost) {
+        return communityApi.updatePost(editingPost.id, values);
+      }
+      return communityApi.createPost(values);
+    },
     onSuccess: (res) => {
       void queryClient.invalidateQueries({ queryKey: ['community-posts'] });
       void queryClient.invalidateQueries({ queryKey: ['community-channels'] });
+      if (editingPost) {
+        void queryClient.invalidateQueries({ queryKey: ['community-post', editingPost.id] });
+      }
+      const wasCreate = !editingPost;
       setComposeOpen(false);
-      setComposeTitle('');
-      setComposeContent('');
-      if (res.data?.id) {
+      setEditingPost(null);
+      if (wasCreate && res.data?.id) {
         navigation.navigate('CommunityThread', { postId: res.data.id });
       }
     },
-    onError: (err) => Alert.alert('Không thể đăng bài', extractErrorMessage(err)),
+    onError: (err) =>
+      Alert.alert(
+        editingPost ? 'Không thể cập nhật bài viết' : 'Không thể đăng bài',
+        extractErrorMessage(err),
+      ),
+  });
+
+  const deletePostMutation = useMutation({
+    mutationFn: (postId: string) => communityApi.deletePost(postId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['community-posts'] });
+      void queryClient.invalidateQueries({ queryKey: ['community-channels'] });
+    },
+    onError: (err) => Alert.alert('Không thể xóa bài viết', extractErrorMessage(err)),
   });
 
   const likeMutation = useMutation({
@@ -163,24 +171,24 @@ export default function CommunityScreen() {
       navigation.navigate('Auth', { initialMode: 'login' });
       return;
     }
-    setComposeChannelId(selectedChannelId || channels[0]?.id || '');
+    setEditingPost(null);
     setComposeOpen(true);
   };
 
-  const handleCreatePost = () => {
-    if (!composeChannelId) {
-      Alert.alert('Thiếu kênh thảo luận', 'Vui lòng chọn kênh đăng bài.');
-      return;
-    }
-    if (composeTitle.trim().length < 5) {
-      Alert.alert('Tiêu đề quá ngắn', 'Tiêu đề bài viết cần ít nhất 5 ký tự.');
-      return;
-    }
-    if (composeContent.trim().length < 10) {
-      Alert.alert('Nội dung quá ngắn', 'Vui lòng nhập nội dung chi tiết hơn.');
-      return;
-    }
-    createMutation.mutate();
+  const openEditPost = (post: CommunityPost) => {
+    setEditingPost(post);
+    setComposeOpen(true);
+  };
+
+  const confirmDeletePost = (post: CommunityPost) => {
+    Alert.alert('Xóa bài viết?', `Bạn chắc chắn muốn xóa bài "${post.title}"?`, [
+      { text: 'Hủy', style: 'cancel' },
+      {
+        text: 'Xóa',
+        style: 'destructive',
+        onPress: () => deletePostMutation.mutate(post.id),
+      },
+    ]);
   };
 
   const handleChangePage = (nextPage: number) => {
@@ -193,7 +201,7 @@ export default function CommunityScreen() {
     const userInitial = (user?.fullName || 'T').charAt(0).toUpperCase();
     return (
       <View style={styles.filterBlock}>
-        {/* Khung gợi ý đăng bài thân thiện */}
+        {/* Khung gợi ý đăng bài thân thiện — có nhắc ảnh & sản phẩm */}
         <TouchableOpacity style={styles.composerCard} activeOpacity={0.86} onPress={openCompose}>
           <View style={styles.composerAvatar}>
             {isAuthenticated ? (
@@ -204,10 +212,10 @@ export default function CommunityScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.composerPrompt} numberOfLines={1}>
-              Bạn muốn hỏi cấu hình hay review gì?
+              Hỏi cấu hình, đánh giá hay chia sẻ ảnh dàn máy?
             </Text>
             <Text style={styles.composerSub} numberOfLines={1}>
-              Nhờ cộng đồng góp ý build PC, so sánh linh kiện...
+              Hỗ trợ đính kèm ảnh minh họa & sản phẩm đang bán
             </Text>
           </View>
           <View style={styles.composerPill}>
@@ -216,31 +224,7 @@ export default function CommunityScreen() {
           </View>
         </TouchableOpacity>
 
-        {/* Thanh tìm kiếm */}
-        <View style={styles.searchBar}>
-          <Ionicons name="search" size={17} color={colors.muted} />
-          <TextInput
-            value={searchInput}
-            onChangeText={setSearchInput}
-            onSubmitEditing={() => setKeyword(searchInput)}
-            returnKeyType="search"
-            placeholder="Tìm bài viết, cấu hình PC, đánh giá..."
-            placeholderTextColor={colors.mutedLight}
-            style={styles.searchInput}
-          />
-          {searchInput.length > 0 && (
-            <TouchableOpacity
-              onPress={() => {
-                setSearchInput('');
-                setKeyword('');
-              }}
-            >
-              <Ionicons name="close-circle" size={18} color={colors.mutedLight} />
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* Kênh thảo luận dạng pill ngang (đồng nhất Kiểu A trên Web) */}
+        {/* Kênh thảo luận dạng pill ngang */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -295,7 +279,6 @@ export default function CommunityScreen() {
           })}
         </ScrollView>
 
-        {/* Mô tả ngắn khi đang lọc một kênh cụ thể */}
         {activeChannel?.description ? (
           <View style={styles.channelDescBox}>
             <Ionicons name="information-circle-outline" size={15} color={colors.lavenderText} />
@@ -341,10 +324,10 @@ export default function CommunityScreen() {
     );
   };
 
-  // Thẻ bài viết cộng đồng thân thiện: đưa tác giả & avatar lên đầu bài
   const renderPostCard = ({ item }: { item: CommunityPost }) => {
     const tone = getAvatarTone(item.authorFullName || 'User');
     const authorInitial = (item.authorFullName || 'U').charAt(0).toUpperCase();
+    const isAuthor = Boolean(user?.id && item.authorId && user.id === item.authorId);
 
     return (
       <TouchableOpacity
@@ -390,7 +373,7 @@ export default function CommunityScreen() {
           </Text>
         </View>
 
-        {/* Post image preview if present */}
+        {/* Post image preview */}
         {item.imageUrl ? (
           <Image source={{ uri: item.imageUrl }} style={styles.postImage} resizeMode="cover" />
         ) : null}
@@ -424,48 +407,69 @@ export default function CommunityScreen() {
           </TouchableOpacity>
         ) : null}
 
-        {/* Interactive reaction & stats footer */}
+        {/* Interactive reaction & owner edit/delete footer */}
         <View style={styles.postFooter}>
-          <TouchableOpacity
-            style={[
-              styles.actionPill,
-              item.isLikedByCurrentUser && styles.actionPillLiked,
-            ]}
-            onPress={() => {
-              if (!isAuthenticated) {
-                navigation.navigate('Auth', { initialMode: 'login' });
-                return;
-              }
-              likeMutation.mutate(item.id);
-            }}
-          >
-            <Ionicons
-              name={item.isLikedByCurrentUser ? 'heart' : 'heart-outline'}
-              size={15}
-              color={item.isLikedByCurrentUser ? colors.danger : colors.inkSoft}
-            />
-            <Text
+          <View style={styles.footerLeft}>
+            <TouchableOpacity
               style={[
-                styles.actionPillText,
-                item.isLikedByCurrentUser && { color: colors.danger },
+                styles.actionPill,
+                item.isLikedByCurrentUser && styles.actionPillLiked,
               ]}
+              onPress={() => {
+                if (!isAuthenticated) {
+                  navigation.navigate('Auth', { initialMode: 'login' });
+                  return;
+                }
+                likeMutation.mutate(item.id);
+              }}
             >
-              Hữu ích · {item.likeCount}
-            </Text>
-          </TouchableOpacity>
+              <Ionicons
+                name={item.isLikedByCurrentUser ? 'heart' : 'heart-outline'}
+                size={15}
+                color={item.isLikedByCurrentUser ? colors.danger : colors.inkSoft}
+              />
+              <Text
+                style={[
+                  styles.actionPillText,
+                  item.isLikedByCurrentUser && { color: colors.danger },
+                ]}
+              >
+                {item.likeCount}
+              </Text>
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.actionPill}
-            onPress={() => navigation.navigate('CommunityThread', { postId: item.id })}
-          >
-            <Ionicons name="chatbubble-outline" size={14} color={colors.inkSoft} />
-            <Text style={styles.actionPillText}>{item.commentCount} bình luận</Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.actionPill}
+              onPress={() => navigation.navigate('CommunityThread', { postId: item.id })}
+            >
+              <Ionicons name="chatbubble-outline" size={14} color={colors.inkSoft} />
+              <Text style={styles.actionPillText}>{item.commentCount}</Text>
+            </TouchableOpacity>
 
-          <View style={styles.viewStat}>
-            <Ionicons name="eye-outline" size={14} color={colors.mutedLight} />
-            <Text style={styles.viewStatText}>{item.viewCount}</Text>
+            <View style={styles.viewStat}>
+              <Ionicons name="eye-outline" size={14} color={colors.mutedLight} />
+              <Text style={styles.viewStatText}>{item.viewCount}</Text>
+            </View>
           </View>
+
+          {isAuthor ? (
+            <View style={styles.ownerActions}>
+              <TouchableOpacity
+                style={styles.ownerEditBtn}
+                onPress={() => openEditPost(item)}
+              >
+                <Ionicons name="pencil" size={13} color="#4f46e5" />
+                <Text style={styles.ownerEditText}>Sửa</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.ownerDeleteBtn}
+                onPress={() => confirmDeletePost(item)}
+              >
+                <Ionicons name="trash-outline" size={13} color={colors.danger} />
+                <Text style={styles.ownerDeleteText}>Xóa</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
         </View>
       </TouchableOpacity>
     );
@@ -473,233 +477,188 @@ export default function CommunityScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <View style={styles.headerBadge}>
-            <Ionicons name="people" size={17} color={colors.lavenderText} />
+      <StatusBar barStyle="light-content" />
+
+      {/* Header nền tối đồng bộ với Home & Build PC + ô tìm kiếm dính trên đầu không mất focus */}
+      <View style={styles.darkHeader}>
+        <View style={styles.headerTopRow}>
+          <View style={styles.headerLeft}>
+            <View style={styles.headerBadge}>
+              <Ionicons name="people" size={17} color="#fff" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.headerTitle}>Cộng đồng TechMarket</Text>
+              <Text style={styles.headerSub}>Hỏi đáp phần cứng, góp ý build PC & đánh giá</Text>
+            </View>
           </View>
-          <View>
-            <Text style={styles.headerTitle}>Cộng đồng TechMarket</Text>
-            <Text style={styles.headerSub}>Hỏi đáp phần cứng, góp ý build PC & đánh giá</Text>
-          </View>
+          <TouchableOpacity style={styles.headerWriteBtn} onPress={openCompose}>
+            <Ionicons name="add" size={18} color="#fff" />
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.searchBar}>
+          <Ionicons name="search" size={16} color="#94a3b8" />
+          <TextInput
+            value={searchInput}
+            onChangeText={setSearchInput}
+            onSubmitEditing={() => setKeyword(searchInput)}
+            returnKeyType="search"
+            placeholder="Tìm bài viết, cấu hình PC, đánh giá..."
+            placeholderTextColor="#94a3b8"
+            style={styles.searchInput}
+          />
+          {searchInput.length > 0 && (
+            <TouchableOpacity
+              onPress={() => {
+                setSearchInput('');
+                setKeyword('');
+              }}
+            >
+              <Ionicons name="close-circle" size={17} color="#94a3b8" />
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 
-      <FlatList<CommunityPost>
-        ref={flatListRef}
-        data={posts}
-        keyExtractor={(p) => p.id}
-        keyboardShouldPersistTaps="handled"
-        ListHeaderComponent={renderHeader()}
-        ListFooterComponent={
-          totalPages > 1 ? (
-            <View style={styles.pagerRow}>
-              <TouchableOpacity
-                style={[styles.pagerBtn, page === 0 && styles.pagerBtnDisabled]}
-                disabled={page === 0}
-                onPress={() => handleChangePage(page - 1)}
-              >
-                <Ionicons name="chevron-back" size={16} color={colors.ink} />
-                <Text style={styles.pagerBtnText}>Trang trước</Text>
-              </TouchableOpacity>
-              <Text style={styles.pagerInfo}>
-                Trang {page + 1}/{totalPages}
-              </Text>
-              <TouchableOpacity
-                style={[styles.pagerBtn, page >= totalPages - 1 && styles.pagerBtnDisabled]}
-                disabled={page >= totalPages - 1}
-                onPress={() => handleChangePage(page + 1)}
-              >
-                <Text style={styles.pagerBtnText}>Trang sau</Text>
-                <Ionicons name="chevron-forward" size={16} color={colors.ink} />
-              </TouchableOpacity>
-            </View>
-          ) : undefined
-        }
-        contentContainerStyle={styles.list}
-        refreshControl={
-          <RefreshControl
-            refreshing={postsQuery.isRefetching}
-            onRefresh={() => {
-              void postsQuery.refetch();
-              void channelsQuery.refetch();
-            }}
-          />
-        }
-        ListEmptyComponent={
-          postsQuery.isPending ? (
-            <View style={styles.center}>
-              <ActivityIndicator size="large" color={colors.primary} />
-              <Text style={styles.emptyText}>Đang tải bài viết cộng đồng...</Text>
-            </View>
-          ) : (
-            <View style={styles.center}>
-              <View style={styles.emptyIcon}>
-                <Ionicons name="chatbubbles-outline" size={32} color={colors.lavenderText} />
+      <View style={styles.bodyWrap}>
+        <FlatList<CommunityPost>
+          ref={flatListRef}
+          data={posts}
+          keyExtractor={(p) => p.id}
+          keyboardShouldPersistTaps="handled"
+          ListHeaderComponent={renderHeader()}
+          ListFooterComponent={
+            totalPages > 1 ? (
+              <View style={styles.pagerRow}>
+                <TouchableOpacity
+                  style={[styles.pagerBtn, page === 0 && styles.pagerBtnDisabled]}
+                  disabled={page === 0}
+                  onPress={() => handleChangePage(page - 1)}
+                >
+                  <Ionicons name="chevron-back" size={16} color={colors.ink} />
+                  <Text style={styles.pagerBtnText}>Trang trước</Text>
+                </TouchableOpacity>
+                <Text style={styles.pagerInfo}>
+                  Trang {page + 1}/{totalPages}
+                </Text>
+                <TouchableOpacity
+                  style={[styles.pagerBtn, page >= totalPages - 1 && styles.pagerBtnDisabled]}
+                  disabled={page >= totalPages - 1}
+                  onPress={() => handleChangePage(page + 1)}
+                >
+                  <Text style={styles.pagerBtnText}>Trang sau</Text>
+                  <Ionicons name="chevron-forward" size={16} color={colors.ink} />
+                </TouchableOpacity>
               </View>
-              <Text style={styles.emptyTitle}>Chưa có bài viết nào ở đây</Text>
-              <Text style={styles.emptyText}>
-                Hãy là người đầu tiên đặt câu hỏi hoặc chia sẻ kinh nghiệm trong kênh này nhé!
-              </Text>
-              <TouchableOpacity style={styles.emptyCta} onPress={openCompose}>
-                <Ionicons name="create-outline" size={15} color="#fff" />
-                <Text style={styles.emptyCtaText}>Tạo bài viết đầu tiên</Text>
-              </TouchableOpacity>
-            </View>
-          )
-        }
-        renderItem={renderPostCard}
-      />
+            ) : undefined
+          }
+          contentContainerStyle={styles.list}
+          refreshControl={
+            <RefreshControl
+              refreshing={postsQuery.isRefetching}
+              onRefresh={() => {
+                void postsQuery.refetch();
+                void channelsQuery.refetch();
+              }}
+            />
+          }
+          ListEmptyComponent={
+            postsQuery.isPending ? (
+              <View style={styles.center}>
+                <ActivityIndicator size="large" color={colors.primary} />
+                <Text style={styles.emptyText}>Đang tải bài viết cộng đồng...</Text>
+              </View>
+            ) : (
+              <View style={styles.center}>
+                <View style={styles.emptyIcon}>
+                  <Ionicons name="chatbubbles-outline" size={32} color={colors.lavenderText} />
+                </View>
+                <Text style={styles.emptyTitle}>Chưa có bài viết nào ở đây</Text>
+                <Text style={styles.emptyText}>
+                  Hãy là người đầu tiên đặt câu hỏi hoặc chia sẻ kinh nghiệm trong kênh này nhé!
+                </Text>
+                <TouchableOpacity style={styles.emptyCta} onPress={openCompose}>
+                  <Ionicons name="create-outline" size={15} color="#fff" />
+                  <Text style={styles.emptyCtaText}>Tạo bài viết đầu tiên</Text>
+                </TouchableOpacity>
+              </View>
+            )
+          }
+          renderItem={renderPostCard}
+        />
+      </View>
 
-      {/* Compose Post Modal */}
-      <Modal
+      <CommunityPostModal
         visible={composeOpen}
-        animationType="slide"
-        onRequestClose={() => setComposeOpen(false)}
-      >
-        <SafeAreaView style={styles.safe}>
-          <View style={styles.modalHeader}>
-            <TouchableOpacity style={styles.modalCloseBtn} onPress={() => setComposeOpen(false)}>
-              <Ionicons name="close" size={20} color={colors.ink} />
-            </TouchableOpacity>
-            <Text style={styles.headerTitle}>Đăng bài thảo luận</Text>
-            <TouchableOpacity
-              style={[styles.composeBtn, createMutation.isPending && { opacity: 0.5 }]}
-              disabled={createMutation.isPending}
-              onPress={handleCreatePost}
-            >
-              <Text style={styles.composeBtnText}>
-                {createMutation.isPending ? 'Đang đăng...' : 'Đăng bài'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView contentContainerStyle={styles.composeBody} keyboardShouldPersistTaps="handled">
-            <View style={styles.composeCard}>
-              <Text style={styles.fieldLabel}>Chọn chủ đề thảo luận</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.chipsRow}
-              >
-                {channels.map((ch) => {
-                  const active = composeChannelId === ch.id;
-                  return (
-                    <TouchableOpacity
-                      key={ch.id}
-                      style={[styles.chip, active && styles.chipActive]}
-                      onPress={() => setComposeChannelId(ch.id)}
-                    >
-                      <Ionicons
-                        name={getChannelIcon(ch)}
-                        size={14}
-                        color={active ? '#fff' : colors.inkSoft}
-                      />
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                        {ch.name}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
-
-            <View style={styles.composeCard}>
-              <View style={styles.fieldHeaderRow}>
-                <Text style={styles.fieldLabel}>Tiêu đề bài viết</Text>
-                <Text style={styles.charCount}>{composeTitle.trim().length}/150</Text>
-              </View>
-              <TextInput
-                value={composeTitle}
-                onChangeText={setComposeTitle}
-                maxLength={150}
-                placeholder="VD: Nhờ anh em góp ý cấu hình PC Gaming 18 triệu..."
-                placeholderTextColor={colors.mutedLight}
-                style={styles.input}
-              />
-
-              <View style={[styles.fieldHeaderRow, { marginTop: 6 }]}>
-                <Text style={styles.fieldLabel}>Nội dung chi tiết</Text>
-                <Text style={styles.charCount}>{composeContent.trim().length} ký tự</Text>
-              </View>
-              <TextInput
-                value={composeContent}
-                onChangeText={setComposeContent}
-                placeholder="Chia sẻ ngân sách, nhu cầu chơi game/làm việc hoặc đánh giá thực tế của bạn để mọi người dễ tư vấn..."
-                placeholderTextColor={colors.mutedLight}
-                multiline
-                style={[styles.input, { minHeight: 190, textAlignVertical: 'top' }]}
-              />
-            </View>
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
+        channels={channels}
+        defaultChannelId={selectedChannelId || channels[0]?.id}
+        editingPost={editingPost}
+        submitting={savePostMutation.isPending}
+        onClose={() => {
+          setComposeOpen(false);
+          setEditingPost(null);
+        }}
+        onSubmit={(values) => savePostMutation.mutate(values)}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  header: {
+  safe: { flex: 1, backgroundColor: '#0f172a' },
+  bodyWrap: { flex: 1, backgroundColor: colors.bg },
+  darkHeader: {
+    backgroundColor: '#0f172a',
+    paddingHorizontal: 14,
+    paddingTop: 8,
+    paddingBottom: 14,
+    gap: 10,
+  },
+  headerTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderColor: colors.border,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: 10,
   },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
   headerBadge: {
     width: 36,
     height: 36,
     borderRadius: 11,
-    backgroundColor: colors.lavenderBg,
-    borderWidth: 1,
-    borderColor: colors.lavenderBorder,
+    backgroundColor: '#4f46e5',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
-  headerSub: { fontSize: 11, color: colors.muted, marginTop: 1 },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderColor: colors.border,
-  },
-  modalCloseBtn: {
+  headerTitle: { fontSize: 16.5, fontWeight: '800', color: '#fff' },
+  headerSub: { fontSize: 11, color: '#94a3b8', marginTop: 1 },
+  headerWriteBtn: {
     width: 36,
     height: 36,
     borderRadius: radius.full,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: '#4f46e5',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  composeBtn: {
-    backgroundColor: colors.primary,
-    borderRadius: radius.full,
-    paddingHorizontal: 15,
-    paddingVertical: 8,
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
   },
-  composeBtnText: { color: '#fff', fontSize: 12, fontWeight: '700' },
-  list: { paddingBottom: 92 },
+  searchInput: { flex: 1, fontSize: 13.5, color: '#fff' },
+  list: { paddingBottom: 96 },
   filterBlock: { padding: 14, paddingBottom: 10, gap: 10 },
   composerCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.border,
     padding: 12,
@@ -722,24 +681,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: colors.primary,
+    backgroundColor: '#0f172a',
     borderRadius: radius.full,
     paddingHorizontal: 11,
     paddingVertical: 7,
   },
   composerPillText: { fontSize: 11, fontWeight: '700', color: '#fff' },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  searchInput: { flex: 1, fontSize: 14, color: colors.ink },
   chipsRow: { gap: 8, paddingVertical: 2 },
   chip: {
     flexDirection: 'row',
@@ -752,7 +699,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipActive: { backgroundColor: '#0f172a', borderColor: '#0f172a' },
   chipText: { fontSize: 12, fontWeight: '600', color: colors.inkSoft },
   chipTextActive: { color: '#fff' },
   chipCount: {
@@ -761,9 +708,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 1,
   },
-  chipCountActive: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
-  },
+  chipCountActive: { backgroundColor: 'rgba(255,255,255,0.2)' },
   chipCountText: { fontSize: 10, fontWeight: '700', color: colors.muted },
   chipCountTextActive: { color: '#fff' },
   channelDescBox: {
@@ -799,84 +744,63 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.lavenderBorder,
   },
-  sortText: { fontSize: 11, fontWeight: '600', color: colors.muted },
+  sortText: { fontSize: 12, fontWeight: '600', color: colors.muted },
   sortTextActive: { color: colors.lavenderText, fontWeight: '700' },
-  postCountCaption: { fontSize: 12, color: colors.muted, fontWeight: '600' },
-  center: { padding: 36, alignItems: 'center', gap: 10 },
-  emptyIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    backgroundColor: colors.lavenderBg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyTitle: { fontSize: 15, fontWeight: '800', color: colors.ink },
-  emptyText: { fontSize: 13, color: colors.muted, textAlign: 'center', lineHeight: 19 },
-  emptyCta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 4,
-    backgroundColor: colors.primary,
-    borderRadius: radius.full,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  emptyCtaText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  postCountCaption: { fontSize: 12, fontWeight: '600', color: colors.muted },
+
   postCard: {
-    marginHorizontal: 14,
-    marginBottom: 12,
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    marginHorizontal: 14,
+    marginBottom: 11,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.border,
     padding: 14,
     gap: 10,
     elevation: 1,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
   },
-  authorHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
+  authorHeader: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   authorAvatar: {
-    width: 38,
-    height: 38,
+    width: 36,
+    height: 36,
     borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  authorAvatarText: { fontSize: 15, fontWeight: '800' },
-  authorMeta: { flex: 1, gap: 1 },
+  authorAvatarText: { fontSize: 14, fontWeight: '800' },
+  authorMeta: { flex: 1 },
   authorNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  authorName: { fontSize: 13, fontWeight: '700', color: colors.ink, flexShrink: 1 },
-  timeText: { fontSize: 11, color: colors.muted },
-  channelTag: {
-    backgroundColor: colors.lavenderBg,
-    borderRadius: radius.full,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    maxWidth: 120,
-  },
-  channelTagText: { fontSize: 10, fontWeight: '700', color: colors.lavenderText },
+  authorName: { fontSize: 13.5, fontWeight: '700', color: colors.ink, flexShrink: 1 },
   pinTag: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: 2,
     backgroundColor: colors.warningBg,
     borderRadius: radius.full,
     paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingVertical: 1.5,
   },
   pinTagText: { fontSize: 10, fontWeight: '700', color: colors.warning },
-  postContentBlock: { gap: 5 },
-  postTitle: { fontSize: 15.5, fontWeight: '800', color: colors.ink, lineHeight: 22 },
-  postExcerpt: { fontSize: 13.5, color: colors.inkSoft, lineHeight: 20 },
+  timeText: { fontSize: 11, color: colors.mutedLight, marginTop: 1 },
+  channelTag: {
+    backgroundColor: colors.lavenderBg,
+    borderRadius: radius.full,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    maxWidth: 120,
+  },
+  channelTagText: { fontSize: 10.5, fontWeight: '700', color: colors.lavenderText },
+  postContentBlock: { gap: 4 },
+  postTitle: { fontSize: 15, fontWeight: '800', color: colors.ink, lineHeight: 21 },
+  postExcerpt: { fontSize: 13, color: colors.inkSoft, lineHeight: 19 },
   postImage: {
     width: '100%',
-    height: 170,
-    borderRadius: radius.md,
+    height: 185,
+    borderRadius: 12,
     backgroundColor: colors.surfaceMuted,
   },
   linkedBox: {
@@ -884,50 +808,71 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     padding: 9,
-    borderRadius: radius.md,
+    borderRadius: 12,
     backgroundColor: colors.bg,
     borderWidth: 1,
     borderColor: colors.border,
   },
   linkedImg: { width: 46, height: 46, borderRadius: 8, backgroundColor: colors.surfaceMuted },
   imgFallback: { alignItems: 'center', justifyContent: 'center' },
-  linkedCaption: { fontSize: 10, fontWeight: '600', color: colors.muted },
-  linkedTitle: { fontSize: 12.5, fontWeight: '700', color: colors.ink, marginTop: 1 },
+  linkedCaption: { fontSize: 10, fontWeight: '700', color: colors.muted, textTransform: 'uppercase' },
+  linkedTitle: { fontSize: 12.5, fontWeight: '700', color: colors.ink },
   linkedPrice: { fontSize: 12.5, fontWeight: '800', color: colors.danger, marginTop: 1 },
   postFooter: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingTop: 10,
+    justifyContent: 'space-between',
+    paddingTop: 8,
     borderTopWidth: 1,
     borderColor: colors.surfaceMuted,
+    gap: 8,
   },
+  footerLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   actionPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: colors.bg,
-    borderRadius: radius.full,
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 5,
+    borderRadius: radius.full,
+    backgroundColor: colors.surfaceMuted,
   },
   actionPillLiked: {
     backgroundColor: colors.dangerBg,
+    borderWidth: 1,
+    borderColor: colors.dangerBorder,
   },
-  actionPillText: { fontSize: 12, fontWeight: '600', color: colors.inkSoft },
-  viewStat: {
-    marginLeft: 'auto',
+  actionPillText: { fontSize: 11.5, fontWeight: '700', color: colors.inkSoft },
+  viewStat: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 2 },
+  viewStatText: { fontSize: 11.5, color: colors.mutedLight, fontWeight: '600' },
+  ownerActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  ownerEditBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
+    paddingHorizontal: 9,
+    paddingVertical: 4.5,
+    borderRadius: radius.full,
+    backgroundColor: '#eef2ff',
   },
-  viewStatText: { fontSize: 12, color: colors.mutedLight, fontWeight: '600' },
+  ownerEditText: { fontSize: 11, fontWeight: '700', color: '#4f46e5' },
+  ownerDeleteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 9,
+    paddingVertical: 4.5,
+    borderRadius: radius.full,
+    backgroundColor: colors.dangerBg,
+  },
+  ownerDeleteText: { fontSize: 11, fontWeight: '700', color: colors.danger },
+
   pagerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginHorizontal: 14,
-    marginTop: 4,
+    marginTop: 6,
     padding: 10,
     backgroundColor: colors.surface,
     borderRadius: radius.md,
@@ -943,33 +888,30 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     backgroundColor: colors.surfaceMuted,
   },
-  pagerBtnDisabled: { opacity: 0.45 },
+  pagerBtnDisabled: { opacity: 0.4 },
   pagerBtnText: { fontSize: 12, fontWeight: '700', color: colors.ink },
-  pagerInfo: { fontSize: 12, fontWeight: '700', color: colors.muted },
-  composeBody: { padding: 14, gap: 12 },
-  composeCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 14,
-    gap: 10,
+  pagerInfo: { fontSize: 12.5, fontWeight: '700', color: colors.inkSoft },
+  center: { alignItems: 'center', justifyContent: 'center', padding: 36, gap: 8 },
+  emptyIcon: {
+    width: 60,
+    height: 60,
+    borderRadius: radius.full,
+    backgroundColor: colors.lavenderBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
   },
-  fieldHeaderRow: {
+  emptyTitle: { fontSize: 15, fontWeight: '800', color: colors.ink },
+  emptyText: { fontSize: 13, color: colors.muted, textAlign: 'center', lineHeight: 19 },
+  emptyCta: {
+    marginTop: 6,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  fieldLabel: { fontSize: 13, fontWeight: '700', color: colors.ink },
-  charCount: { fontSize: 11, color: colors.mutedLight },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: radius.md,
-    paddingHorizontal: 12,
+    gap: 6,
+    backgroundColor: '#0f172a',
+    borderRadius: radius.full,
+    paddingHorizontal: 16,
     paddingVertical: 10,
-    fontSize: 14,
-    color: colors.ink,
-    backgroundColor: colors.bg,
   },
+  emptyCtaText: { color: '#fff', fontSize: 13, fontWeight: '700' },
 });
