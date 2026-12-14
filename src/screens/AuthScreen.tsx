@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -16,15 +16,21 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useQueryClient } from '@tanstack/react-query';
+import {
+  GoogleSignin,
+  statusCodes,
+} from '@react-native-google-signin/google-signin';
 import { authApi } from '../services/api';
-import { getApiBaseUrl } from '../services/apiConfig';
 import { useAuthStore } from '../stores/authStore';
-import ServerUrlModal from '../components/ServerUrlModal';
 import type { RootStackParamList } from '../navigation/types';
 import { colors, radius } from '../theme';
 import { extractErrorMessage } from '../utils/format';
 
 type AuthMode = 'login' | 'register' | 'verify' | 'forgot' | 'reset';
+
+const GOOGLE_WEB_CLIENT_ID =
+  process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() ||
+  '794764962490-p1quuttoobd9ij80gockd8hb9mf5kgns.apps.googleusercontent.com';
 
 export default function AuthScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -39,8 +45,79 @@ export default function AuthScreen() {
   const [otpCode, setOtpCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [serverModalVisible, setServerModalVisible] = useState(false);
+
+  // Khởi tạo Google Sign-In native (an toàn kể cả khi chạy thử trên Expo Go không có native module)
+  useEffect(() => {
+    try {
+      GoogleSignin.configure({
+        webClientId: GOOGLE_WEB_CLIENT_ID,
+      });
+    } catch {
+      // Bỏ qua nếu đang mở bằng Expo Go không chứa native Google Sign-In
+    }
+  }, []);
+
+  // Xử lý đăng nhập bằng Google native trên Android APK và gửi idToken lên Backend xác thực
+  const handleGoogleSignIn = async () => {
+    setError(null);
+    setGoogleLoading(true);
+    try {
+      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      // Đăng xuất phiên chọn Google cũ cục bộ để luôn hiện bảng chọn tài khoản Gmail
+      await GoogleSignin.signOut().catch(() => undefined);
+
+      const response = await GoogleSignin.signIn();
+      if (response.type !== 'success') {
+        return;
+      }
+
+      const idToken = response.data.idToken;
+      if (!idToken) {
+        throw new Error('Không lấy được mã xác thực từ Google. Vui lòng thử lại.');
+      }
+
+      const res = await authApi.googleLogin(idToken);
+      if (!res.success || !res.data?.accessToken) {
+        throw new Error(res.message || 'Đăng nhập Google thất bại.');
+      }
+
+      await setAuth(res.data.user, res.data.accessToken, res.data.refreshToken);
+      queryClient.invalidateQueries();
+      if (navigation.canGoBack()) {
+        navigation.goBack();
+      } else {
+        navigation.replace('MainTabs', { screen: 'HomeTab' });
+      }
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      const rawMsg = err instanceof Error ? err.message : '';
+
+      if (code === statusCodes.SIGN_IN_CANCELLED) {
+        return;
+      }
+      if (code === statusCodes.IN_PROGRESS) {
+        return;
+      }
+      if (code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
+        setError('Thiết bị chưa có hoặc cần cập nhật Google Play Services.');
+      } else if (rawMsg.includes('TurboModuleRegistry') || rawMsg.includes('RNGoogleSignin')) {
+        setError('Đăng nhập Google chỉ hoạt động trên bản cài đặt APK (không hỗ trợ trên Expo Go).');
+      } else if (code === '10' || rawMsg.includes('DEVELOPER_ERROR')) {
+        setError(
+          'Chưa khớp cấu hình Google OAuth Android (kiểm tra lại mã SHA-1 và Package Name trên Google Cloud Console).',
+        );
+      } else {
+        setError(extractErrorMessage(err));
+      }
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
 
   const handleSubmit = async () => {
     setError(null);
@@ -157,6 +234,7 @@ export default function AuthScreen() {
   };
 
   const currentMeta = titles[mode];
+  const busy = submitting || googleLoading;
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -173,13 +251,6 @@ export default function AuthScreen() {
             ) : (
               <View style={{ width: 38 }} />
             )}
-            <TouchableOpacity
-              style={styles.serverPill}
-              onPress={() => setServerModalVisible(true)}
-            >
-              <Ionicons name="server-outline" size={14} color={colors.lavenderText} />
-              <Text style={styles.serverPillText}>Máy chủ API</Text>
-            </TouchableOpacity>
           </View>
 
           <View style={styles.brandBlock}>
@@ -282,9 +353,9 @@ export default function AuthScreen() {
             )}
 
             <TouchableOpacity
-              style={[styles.primaryBtn, submitting && styles.disabledBtn]}
+              style={[styles.primaryBtn, busy && styles.disabledBtn]}
               onPress={handleSubmit}
-              disabled={submitting}
+              disabled={busy}
             >
               {submitting ? (
                 <ActivityIndicator color="#fff" />
@@ -292,6 +363,32 @@ export default function AuthScreen() {
                 <Text style={styles.primaryBtnText}>{currentMeta.cta}</Text>
               )}
             </TouchableOpacity>
+
+            {(mode === 'login' || mode === 'register') && (
+              <>
+                <View style={styles.dividerRow}>
+                  <View style={styles.dividerLine} />
+                  <Text style={styles.dividerText}>hoặc</Text>
+                  <View style={styles.dividerLine} />
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.googleBtn, busy && styles.disabledBtn]}
+                  activeOpacity={0.85}
+                  disabled={busy}
+                  onPress={() => void handleGoogleSignIn()}
+                >
+                  {googleLoading ? (
+                    <ActivityIndicator color={colors.ink} />
+                  ) : (
+                    <>
+                      <Ionicons name="logo-google" size={18} color="#EA4335" />
+                      <Text style={styles.googleBtnText}>Tiếp tục với Google</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              </>
+            )}
 
             <View style={styles.switchRow}>
               {mode === 'login' ? (
@@ -311,15 +408,8 @@ export default function AuthScreen() {
               )}
             </View>
           </View>
-
-          <Text style={styles.apiFoot}>API: {getApiBaseUrl()}</Text>
         </ScrollView>
       </KeyboardAvoidingView>
-
-      <ServerUrlModal
-        visible={serverModalVisible}
-        onClose={() => setServerModalVisible(false)}
-      />
     </SafeAreaView>
   );
 }
@@ -331,7 +421,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 16,
+    marginBottom: 12,
   },
   iconBtn: {
     width: 38,
@@ -343,25 +433,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  serverPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: radius.full,
-    backgroundColor: colors.lavenderBg,
-    borderWidth: 1,
-    borderColor: colors.lavenderBorder,
-  },
-  serverPillText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.lavenderText,
-  },
   brandBlock: {
     alignItems: 'center',
-    marginVertical: 18,
+    marginVertical: 16,
   },
   logoBox: {
     width: 56,
@@ -467,6 +541,38 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
   },
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginVertical: 2,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: colors.border,
+  },
+  dividerText: {
+    fontSize: 12,
+    color: colors.muted,
+    fontWeight: '600',
+  },
+  googleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: radius.md,
+    paddingVertical: 12,
+  },
+  googleBtnText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: colors.ink,
+  },
   disabledBtn: { opacity: 0.6 },
   switchRow: {
     flexDirection: 'row',
@@ -475,10 +581,4 @@ const styles = StyleSheet.create({
   },
   switchLabel: { fontSize: 13, color: colors.muted },
   switchLink: { fontSize: 13, fontWeight: '700', color: colors.ink },
-  apiFoot: {
-    marginTop: 20,
-    textAlign: 'center',
-    fontSize: 11,
-    color: colors.mutedLight,
-  },
 });

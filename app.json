@@ -35,10 +35,22 @@
             "usesCleartextTraffic": true
           }
         }
+      ],
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.794764962490-p1quuttoobd9ij80gockd8hb9mf5kgns"
+        }
       ]
     ],
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "b2675644-3366-441a-9b83-971e23994634"
+      }
+    },
+    "owner": "ngochien"
   }
 }

@@ -17,9 +17,7 @@ import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useQueryClient } from '@tanstack/react-query';
 import { authApi } from '../services/api';
-import { getApiBaseUrl } from '../services/apiConfig';
 import { useAuthStore } from '../stores/authStore';
-import ServerUrlModal from '../components/ServerUrlModal';
 import type { MainTabParamList, RootStackParamList } from '../navigation/types';
 import { colors, radius } from '../theme';
 import { extractErrorMessage } from '../utils/format';
@@ -37,7 +35,6 @@ export default function AccountScreen() {
   const updateUser = useAuthStore((s) => s.updateUser);
   const logout = useAuthStore((s) => s.logout);
 
-  const [serverModalOpen, setServerModalOpen] = useState(false);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [changePwOpen, setChangePwOpen] = useState(false);
@@ -318,16 +315,9 @@ export default function AccountScreen() {
           </View>
         )}
 
-        {/* App Settings */}
-        <View style={styles.menuCard}>
-          <MenuRow
-            icon="server-outline"
-            label="Cấu hình địa chỉ Backend API"
-            subtitle={getApiBaseUrl()}
-            onPress={() => setServerModalOpen(true)}
-            last={!isAuthenticated}
-          />
-          {isAuthenticated && (
+        {/* Đăng xuất */}
+        {isAuthenticated && (
+          <View style={styles.menuCard}>
             <MenuRow
               icon="log-out-outline"
               label="Đăng xuất"
@@ -335,8 +325,8 @@ export default function AccountScreen() {
               onPress={handleLogout}
               last
             />
-          )}
-        </View>
+          </View>
+        )}
       </ScrollView>
 
       {/* Full Edit Profile Modal */}
@@ -520,8 +510,6 @@ export default function AccountScreen() {
           </View>
         </View>
       </Modal>
-
-      <ServerUrlModal visible={serverModalOpen} onClose={() => setServerModalOpen(false)} />
     </SafeAreaView>
   );
 }

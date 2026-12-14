@@ -31,7 +31,6 @@ import {
 import { useAuthStore } from '../stores/authStore';
 import { useCompareStore } from '../stores/compareStore';
 import ListingCard from '../components/ListingCard';
-import ServerUrlModal from '../components/ServerUrlModal';
 import type { MainTabParamList, RootStackParamList } from '../navigation/types';
 import { colors, radius } from '../theme';
 import { extractErrorMessage } from '../utils/format';
@@ -173,8 +172,6 @@ export default function HomeScreen() {
   const [draftMaxPrice, setDraftMaxPrice] = useState<string>('');
   const [draftCity, setDraftCity] = useState<string>('');
   const [draftSortBy, setDraftSortBy] = useState<string>('newest');
-
-  const [serverModalVisible, setServerModalVisible] = useState(false);
 
   const conditionsKey = selectedConditions.slice().sort().join(',');
 
@@ -697,13 +694,6 @@ export default function HomeScreen() {
           <View style={styles.brandActions}>
             <TouchableOpacity
               style={styles.iconCircle}
-              onPress={() => setServerModalVisible(true)}
-              accessibilityLabel="Cấu hình API"
-            >
-              <Ionicons name="server-outline" size={16} color={colors.inkSoft} />
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.iconCircle}
               onPress={() =>
                 isAuthenticated
                   ? navigation.navigate('Notifications')
@@ -852,12 +842,6 @@ export default function HomeScreen() {
                   onPress={() => void listingsQuery.refetch()}
                 >
                   <Text style={styles.retryBtnText}>Thử lại</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.configBtn}
-                  onPress={() => setServerModalVisible(true)}
-                >
-                  <Text style={styles.configBtnText}>Đổi IP máy chủ</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -1082,11 +1066,6 @@ export default function HomeScreen() {
           </View>
         </SafeAreaView>
       </Modal>
-
-      <ServerUrlModal
-        visible={serverModalVisible}
-        onClose={() => setServerModalVisible(false)}
-      />
     </SafeAreaView>
   );
 }
