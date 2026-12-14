@@ -8,11 +8,29 @@ export interface AuthResponse {
   user: MobileUser;
 }
 
+export interface CategorySpecField {
+  key: string;
+  label: string;
+  type: 'text' | 'number' | 'select' | 'boolean';
+  options?: string[];
+  placeholder?: string;
+  unit?: string;
+  filterable?: boolean;
+  filterOptions?: string[];
+}
+
+export interface CategorySpecTemplate {
+  fields?: CategorySpecField[];
+}
+
 export interface CategoryItem {
   id: number;
   name: string;
   slug: string;
+  parentId?: number | null;
   iconUrl?: string | null;
+  sortOrder?: number | null;
+  specTemplate?: CategorySpecTemplate | null;
   children?: CategoryItem[];
 }
 
@@ -399,6 +417,52 @@ export const listingApi = {
     apiRequest<void>({ url: `/listings/${id}`, method: 'DELETE', actorScope: 'PERSONAL' }),
 };
 
+export interface ListingFactCheckData {
+  listingId: string;
+  listingTitle: string;
+  productRecognized?: string | null;
+  verdict: 'VERIFIED' | 'WARNING' | 'HIGH_RISK' | 'UNVERIFIABLE' | string;
+  trustScore: number;
+  groundedWithGoogle: boolean;
+  summary?: string | null;
+  priceAssessment?: {
+    verdict: 'FAIR' | 'SUSPICIOUSLY_LOW' | 'HIGH' | 'UNKNOWN' | string;
+    marketMinVnd?: number | null;
+    marketMaxVnd?: number | null;
+    comment?: string | null;
+  } | null;
+  specChecks?: Array<{
+    fieldLabel: string;
+    sellerValue?: string | null;
+    officialValue?: string | null;
+    status: 'MATCH' | 'MISMATCH' | 'SUSPICIOUS' | 'UNVERIFIED' | string;
+    note?: string | null;
+  }>;
+  redFlags?: string[];
+  buyerTips?: string[];
+  sources?: Array<{ title: string; url: string }>;
+  googleSearchSpecsUrl?: string | null;
+  googleSearchPriceUrl?: string | null;
+  checkedAt?: string | null;
+  cached?: boolean;
+}
+
+export interface ListingAiAnalysisData {
+  id: string;
+  status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | string;
+  result?: {
+    title?: string | null;
+    description?: string | null;
+    categoryId?: number | null;
+    specifications?: Record<string, unknown> | null;
+    extraSpecifications?: Record<string, string> | null;
+  } | null;
+  error?: {
+    code?: string | null;
+    message?: string | null;
+  } | null;
+}
+
 export const aiApi = {
   history: () => apiRequest<AiConversationSummary[]>({ url: '/ai/conversations' }),
   conversation: (id: string) =>
@@ -414,6 +478,22 @@ export const aiApi = {
         conversationId,
         uiContext: viewedListingId ? { listingId: viewedListingId } : undefined,
       },
+    }),
+  factCheckListing: (listingId: string, refresh = false) =>
+    apiRequest<ListingFactCheckData>({
+      url: `/ai/listings/${listingId}/fact-check`,
+      method: 'POST',
+      params: { refresh },
+    }),
+  createListingAnalysis: (publicIds: string[], categoryId?: number | null) =>
+    apiRequest<ListingAiAnalysisData>({
+      url: '/ai/listing-analyses',
+      method: 'POST',
+      data: { publicIds, ...(categoryId ? { categoryId } : {}) },
+    }),
+  getListingAnalysis: (id: string) =>
+    apiRequest<ListingAiAnalysisData>({
+      url: `/ai/listing-analyses/${id}`,
     }),
 };
 
@@ -552,11 +632,51 @@ export const communityApi = {
     apiRequest<CommunityPost>({ url: `/community/posts/${postId}`, actorScope: 'PERSONAL' }),
   getComments: (postId: string) =>
     apiRequest<CommunityComment[]>({ url: `/community/posts/${postId}/comments`, actorScope: 'PERSONAL' }),
-  createPost: (payload: { channelId: string; title: string; content: string; imageUrl?: string | null }) =>
+  createPost: (payload: {
+    channelId: string;
+    title: string;
+    content: string;
+    imageUrl?: string | null;
+    linkedListingId?: string | null;
+  }) =>
     apiRequest<CommunityPost>({
       url: '/community/posts',
       method: 'POST',
-      data: { ...payload, imageUrl: payload.imageUrl ?? null },
+      data: {
+        channelId: payload.channelId,
+        title: payload.title,
+        content: payload.content,
+        imageUrl: payload.imageUrl ?? null,
+        linkedListingId: payload.linkedListingId ?? null,
+      },
+      actorScope: 'PERSONAL',
+    }),
+  updatePost: (
+    postId: string,
+    payload: {
+      channelId?: string;
+      title: string;
+      content: string;
+      imageUrl?: string | null;
+      linkedListingId?: string | null;
+    },
+  ) =>
+    apiRequest<CommunityPost>({
+      url: `/community/posts/${postId}`,
+      method: 'PUT',
+      data: {
+        ...(payload.channelId ? { channelId: payload.channelId } : {}),
+        title: payload.title,
+        content: payload.content,
+        imageUrl: payload.imageUrl ?? null,
+        linkedListingId: payload.linkedListingId ?? null,
+      },
+      actorScope: 'PERSONAL',
+    }),
+  deletePost: (postId: string) =>
+    apiRequest<void>({
+      url: `/community/posts/${postId}`,
+      method: 'DELETE',
       actorScope: 'PERSONAL',
     }),
   toggleLike: (postId: string) =>
@@ -573,6 +693,19 @@ export const communityApi = {
         content,
         ...(parentCommentId ? { parentCommentId } : {}),
       },
+      actorScope: 'PERSONAL',
+    }),
+  updateComment: (commentId: string, content: string) =>
+    apiRequest<CommunityComment>({
+      url: `/community/comments/${commentId}`,
+      method: 'PUT',
+      data: { content },
+      actorScope: 'PERSONAL',
+    }),
+  deleteComment: (commentId: string) =>
+    apiRequest<void>({
+      url: `/community/comments/${commentId}`,
+      method: 'DELETE',
       actorScope: 'PERSONAL',
     }),
 };
