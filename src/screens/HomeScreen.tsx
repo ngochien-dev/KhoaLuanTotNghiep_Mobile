@@ -692,7 +692,6 @@ export default function HomeScreen() {
             <View style={{ flex: 1 }}>
               <View style={styles.brandNameRow}>
                 <Text style={styles.brandTitle}>TechMarket</Text>
-                <Text style={styles.brandAi}>.AI</Text>
               </View>
               <Text style={styles.brandSubtitle} numberOfLines={1}>
                 {isAuthenticated && user

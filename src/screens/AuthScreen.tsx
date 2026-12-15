@@ -207,7 +207,7 @@ export default function AuthScreen() {
 
   const titles: Record<AuthMode, { title: string; subtitle: string; cta: string }> = {
     login: {
-      title: 'Đăng nhập TechMarket.AI',
+      title: 'Đăng nhập TechMarket',
       subtitle: 'Mua bán linh kiện PC & nhận tư vấn cấu hình từ trợ lý AI.',
       cta: 'Đăng nhập',
     },
@@ -257,7 +257,7 @@ export default function AuthScreen() {
             <View style={styles.logoBox}>
               <Ionicons name="hardware-chip" size={28} color="#fff" />
             </View>
-            <Text style={styles.brandName}>TechMarket.AI</Text>
+            <Text style={styles.brandName}>TechMarket</Text>
             <Text style={styles.heading}>{currentMeta.title}</Text>
             <Text style={styles.subheading}>{currentMeta.subtitle}</Text>
           </View>

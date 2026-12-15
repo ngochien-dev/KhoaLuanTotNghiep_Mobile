@@ -171,7 +171,7 @@ export default function AccountScreen() {
           </View>
         ) : (
           <View style={styles.guestCard}>
-            <Text style={styles.guestTitle}>Chào mừng đến với TechMarket.AI</Text>
+            <Text style={styles.guestTitle}>Chào mừng đến với TechMarket</Text>
             <Text style={styles.guestSub}>
               Đăng nhập để đồng bộ Giỏ hàng, Đơn mua, Trợ lý AI và Cấu hình PC đã lưu.
             </Text>
@@ -476,8 +476,8 @@ export default function AccountScreen() {
 
             <Text style={styles.webNoticeDesc}>
               {webOnlyNotice === 'ADMIN'
-                ? 'Tài khoản Quản trị viên của bạn vẫn hoạt động bình thường. Các tính năng duyệt tin, duyệt cửa hàng, xử lý báo cáo và thống kê hệ thống hiện chỉ hỗ trợ trên phiên bản Web TechMarket.AI.'
-                : 'Gian hàng của bạn vẫn đang hoạt động bình thường trên hệ thống. Để quản lý Kênh Cửa hàng (đăng sản phẩm gian hàng, xử lý đơn bán, báo cáo doanh thu), vui lòng truy cập phiên bản Web TechMarket.AI trên trình duyệt.'}
+                ? 'Tài khoản Quản trị viên của bạn vẫn hoạt động bình thường. Các tính năng duyệt tin, duyệt cửa hàng, xử lý báo cáo và thống kê hệ thống hiện chỉ hỗ trợ trên phiên bản Web TechMarket.'
+                : 'Gian hàng của bạn vẫn đang hoạt động bình thường trên hệ thống. Để quản lý Kênh Cửa hàng (đăng sản phẩm gian hàng, xử lý đơn bán, báo cáo doanh thu), vui lòng truy cập phiên bản Web TechMarket trên trình duyệt.'}
             </Text>
 
             <View style={styles.webNoticeTip}>
